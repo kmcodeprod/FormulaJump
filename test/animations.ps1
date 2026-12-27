@@ -69,27 +69,33 @@ try {
       $br=New-Object Drawing.TextureBrush $list; $br.TranslateTransform($x,$y); $g.FillPath($br,$path); $g.DrawPath((New-Object Drawing.Pen $grey),$path); $br.Dispose() }
     $g.FillRectangle((New-Object Drawing.SolidBrush ([Drawing.Color]::FromArgb(36,36,36))),0,$tall,$wide,38); $g.DrawString($say,(New-Object Drawing.Font 'Segoe UI',16,([Drawing.FontStyle]::Regular),([Drawing.GraphicsUnit]::Pixel)),[Drawing.Brushes]::White,12,$tall+7)
     $g.Dispose(); $o }
+  # Goes to a line of the list and pictures the place with its Return button, then comes back.
+  function Visit($nm,$c,$i,$text,$tall){
+    $b.Activate(); $q.Activate(); [void]$c.Select(); [void](FJ 'FJ_Test_Go' $c $i); Start-Sleep -Milliseconds 600
+    $k=[N]::Tops($id) | Where-Object { [N]::Txt($_) -like '*return*' } | Select-Object -First 1; $n=$xl.Selection.Areas.Count; $e=Px $xl.Selection.Areas.Item($n); $w=[N]::Rect($top)
+    [void][Mv]::SetWindowPos($k,[IntPtr]::Zero,($w.L+9+$e[0]),($w.T+$cut+$e[3]+2),0,0,0x15); Start-Sleep -Milliseconds 200      # an off-screen window would leave it at the edge of the screen
+    $f=Grab "$nm-there$i"; $z=[N]::Rect($k); $v=@{ There=(Scene $f $null $null $text $tall); Leave=(Scene $f $null $null 'Click Return to go back' $tall); X=($z.L+$z.Rt)/2-$w.L-9; Y=($z.T+$z.B)/2-$w.T-$cut }
+    [void](FJ 'FJ_Back'); $v }
+  function Play($film,$v,$back,$ms){ $film.Click(); $film.Scene($v.There); $film.Hold($ms); $film.Scene($v.Leave); $film.Glide($v.X,$v.Y,900,$null,0,0); $film.Hold(450); $film.Click(); $film.Scene($back) }
+  # $also: another line that is clicked on the way, and what is said there.
   # $says: what is said about each line of the list, with the time to read it. The last line is the one gone to.
-  function Story($nm,$cell,$first,$says,$goText,$tall){
+  function Story($nm,$cell,$first,$says,$goText,$also,$alsoText,$tall){
     $c=$q.Range($cell); $go=$says.Count; $b.Activate(); $q.Activate(); [void](FJ 'FJ_HideReturn'); [void]$q.Range('E2').Select(); $xl.FormulaBarHeight=$(if($c.Formula2.Length -gt 90){3}else{1}); Start-Sleep -Milliseconds 600
     $f0=Grab "$nm-start"; $pos=Px $c; $at=@($pos[0],($pos[3]+1)); [void]$c.Select(); Start-Sleep -Milliseconds 300; $f1=Grab "$nm-on"
     $start=Scene $f0 $null $null $first $tall; $on=Scene $f1 $null $null 'Double-click the formula' $tall; $steps=@()
     [void](FJ 'FJ_Test_List' $c); [void](FJ 'OV_Prepare' $c.Formula2)
     for($i=1;$i -le $go;$i++){ [void](FJ 'FJ_Preview' $i); Start-Sleep -Milliseconds 90; $f=Grab "$nm-$i" ; $l="$tmp\raw-$nm-$i.bmp"; [void]$xl.Run("'$($b.Name)'!Pic",$cell,$i,$l); $p=[Drawing.Image]::FromFile($l); $k=New-Object Drawing.Bitmap $p; $p.Dispose(); $y=[Film]::Lit($k)
-      $steps+=@{ Scene=(Scene $f $k $at $says[$i-1][0] $tall); From=$at[1]+$y[0]; To=$at[1]+$y[1]; Wide=$k.Width; Ms=$says[$i-1][1] }; if($i -eq $go){ $back=Scene $f $k $at 'Back on the list, so you can check the next one' $tall }
+      $steps+=@{ Scene=(Scene $f $k $at $says[$i-1][0] $tall); From=$at[1]+$y[0]; To=$at[1]+$y[1]; Wide=$k.Width; Ms=$says[$i-1][1] }; if($i -eq $go){ $back=Scene $f $k $at 'Back on the list. Click any line to go to its cells' $tall }; if($i -eq $also){ $again=Scene $f $k $at 'Back on the list, for the next line' $tall }
       [void](FJ 'FJ_Test_List' $c); [void](FJ 'OV_Prepare' $c.Formula2) }
-    [void](FJ 'OV_Close'); [void](FJ 'FJ_Test_Go' $c $go); Start-Sleep -Milliseconds 600
-    $k=[N]::Tops($id) | Where-Object { [N]::Txt($_) -like '*return*' } | Select-Object -First 1; $n=$xl.Selection.Areas.Count; $e=Px $xl.Selection.Areas.Item($n); $w=[N]::Rect($top)
-    [void][Mv]::SetWindowPos($k,[IntPtr]::Zero,($w.L+9+$e[0]),($w.T+$cut+$e[3]+2),0,0,0x15); Start-Sleep -Milliseconds 200      # an off-screen window would leave it at the edge of the screen
-    $f=Grab "$nm-there"; $z=[N]::Rect($k); $there=Scene $f $null $null $goText $tall; $leave=Scene $f $null $null 'Click Return to go back' $tall; [void](FJ 'FJ_Back')
+    [void](FJ 'OV_Close'); $one=Visit $nm $c $also $alsoText $tall; $end=Visit $nm $c $go $goText $tall
     # the film
     $m=New-Object Film "$OutDir\$nm.gif",$wide,([int]$tall+38),"$tmp\$nm"; $m.X=$pos[2]+190; $m.Y=$pos[3]+150; $m.Scene($start); $m.Hold(1200)
     $m.Glide(($pos[0]+$pos[2])/2,($pos[1]+$pos[3])/2,900,$null,0,0); $m.Hold(200); $m.Scene($on); $m.Click(); $m.Click(); $m.Scene($steps[0].Scene); $m.Hold(500)
     $mx=$at[0]+$steps[0].Wide*0.73
-    foreach($i in $steps){ $m.Glide($mx,($i.From+$i.To)/2-3,$(if($i -eq $steps[0]){600}else{440}),$i.Scene,$i.From,$i.To); $m.Hold($i.Ms) }
-    $m.Click(); $m.Scene($there); $m.Hold(2200); $m.Scene($leave); $m.Glide(($z.L+$z.Rt)/2-$w.L-9,($z.T+$z.B)/2-$w.T-$cut,900,$null,0,0); $m.Hold(500); $m.Click(); $m.Scene($back); $m.Hold(2600); $m.Close()
+    foreach($i in $steps){ $m.Glide($mx,($i.From+$i.To)/2-3,$(if($i -eq $steps[0]){600}else{440}),$i.Scene,$i.From,$i.To); $m.Hold($i.Ms); if($i -eq $steps[$also-1]){ Play $m $one $again 1700; $m.Hold(900) } }
+    Play $m $end $back 2200; $m.Hold(2600); $m.Close()
     "$nm.gif $([int]((Get-Item "$OutDir\$nm.gif").Length/1kb)) KB, $($m.Frames) frames, $([int]$m.Seconds) seconds, most colours in a frame $($m.MostColours)" }
-  Story 'simple' 'C4' 'Where does this price come from?' @(@('lookup_value: the code to find',1500),@('lookup_array: where XLOOKUP searches for it',1500),@('return_array: where the answer is',1500),@('Output: the cell XLOOKUP picked. Click to go there',2000)) 'Here is the price' ([int](330*$dpi))
-  Story 'advanced' 'C5' 'Where does this number come from?' @(@('IF: the region is not "All", so the test is FALSE',2000),@('Grey: this SUM was not used',1800),@('SUMIFS: the units to add up',1500),@('SUMIFS: first, search the regions',1500),@('SUMIFS: for this region',1500),@('SUMIFS: then, search the products',1500),@('XLOOKUP is inside SUMIFS, so its box is inside too',2100),@('XLOOKUP: search for the code here',1500),@('XLOOKUP: and take the product name from here',1500),@('Output: the cell XLOOKUP picked, Chair',1800),@('Rows added: only the rows that match. Click to see them',2200)) 'These three rows were added up' ([int](655*$dpi))
+  Story 'simple' 'C4' 'Where does this price come from?' @(@('lookup_value: the code to find',1500),@('lookup_array is on another sheet. Click the line to go there',2000),@('return_array: where the answer is',1500),@('Output: the cell XLOOKUP picked. Click to go there',2000)) 'Here is the price' 2 'These are the codes XLOOKUP searches' ([int](330*$dpi))
+  Story 'advanced' 'C5' 'Where does this number come from?' @(@('IF: the region is not "All", so the test is FALSE',2000),@('Grey: this SUM was not used',1800),@('SUMIFS: the units to add up',1500),@('SUMIFS: first, search the regions. Click to see them',2000),@('SUMIFS: for this region',1500),@('SUMIFS: then, search the products',1500),@('XLOOKUP is inside SUMIFS, so its box is inside too',2100),@('XLOOKUP: search for the code here',1500),@('XLOOKUP: and take the product name from here',1500),@('Output: the cell XLOOKUP picked, Chair',1800),@('Rows added: only the rows that match. Click to see them',2200)) 'These three rows were added up' 4 'These are the regions SUMIFS searches' ([int](655*$dpi))
   Read-Guard $guard
 } catch { "ERROR: $($_.Exception.Message) at line $($_.InvocationInfo.ScriptLineNumber)"; Read-Guard $guard } finally { Close-TestExcel }
