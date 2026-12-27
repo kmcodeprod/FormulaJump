@@ -13,7 +13,7 @@ function Writes($file,$line){
 foreach($bad in 'rng.Value = 5','cell.Formula2 = "=A1"','rng.Interior.Color = vbYellow','ws.Visible = xlSheetVisible','wb.Save','rng.ClearContents','ActiveSheet.Shapes.AddShape 1,1,1,1,1','rng.FormatConditions.Add 1','Application.SendKeys "{F2}"','If x Then rng.Value2 = 1','wb.Names.Add "a", 1'){ Check "scanner catches: $bad" (Writes 'mod.bas' $bad) $true }
 foreach($f in Get-ChildItem "$root\src"){ $n=0; foreach($line in Get-Content $f.FullName){ $n++; if(Writes $f.Name $line){ $script:fail++; "FAIL  $($f.Name):$n could write to a workbook: $($line.Trim())" } } }
 $script:pass++
-foreach($o in Select-String -Path "$root\src\*" -Pattern 'Workbooks\.Open'){ Check "opens read-only ($($o.Filename))" ($o.Line -match 'ReadOnly:=True') $true }
+Check 'only one place opens a workbook: the link the user chose' @(Select-String -Path "$root\src\*" -Pattern 'Workbooks\.Open\w*\(').Count 1
 
 # 2. Use every feature on a real workbook, then compare every part of the file before and after.
 function HashOf($p){ $s=New-Object IO.FileStream($p,'Open','Read','ReadWrite'); try { [BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash($s)) } finally { $s.Dispose() } }
@@ -30,6 +30,7 @@ try {
   $h.Range('A1').Formula2='99'; $a.Range('G30').Formula2='1250.5'; $a.Range('G30').Interior.Color=0x00FF00; $a.Range('G30').NumberFormat='0.000'
   $a.Range('A1').Formula2='=ROUND(G30*Data!$B$2,2)-2.04'; $a.Range('A2').Formula2='=VLOOKUP("b",Data!A1:B3,2,FALSE)+G30'; $a.Range('A3').Formula2='=SUM(OFFSET(Data!A1,1,1,2,1))+INDIRECT("Data!B3")'
   $a.Range('A4').Formula2='=FILTER(Data!B2:B3,Data!B2:B3>5)'; $a.Range('A9').Formula2='=IF(G30>1,SUMIF(Data!A1:A3,"b",Data!B1:B3),COUNTIFS(Data!A:A,"a"))'; $a.Range('A7').Formula2='=G30+Secret!A1'; $a.Range('A8').Formula2='=G30+[src.xlsx]Src!A1'
+  $a.Range('B11').Formula2='4'; $a.Range('A11').Formula2='=G30+B11'; $g=$b.Worksheets.Add([Type]::Missing,$h); $g.Name='Gone'; $a.Range('A12').Formula2='=SUM(Gone!A1:A5)+G30'; $g.Delete(); $a.Rows.Item(11).Hidden=$true
   $h.Visible=0; $s.Close($false); $b.SaveAs("$dir\main.xlsx",51); $srcHash=(HashOf "$dir\src.xlsx"); $mainHash=(HashOf "$dir\main.xlsx")
   Open-AddIn; $b.Activate(); $xl.CalculateFull(); $b.Save(); $mainHash=(HashOf "$dir\main.xlsx")
   $b.SaveCopyAs("$dir\before.xlsx"); $modeBefore="$($xl.Calculation) $($xl.EnableEvents) $($xl.AutomationSecurity) $($xl.EditDirectlyInCell)"
@@ -41,9 +42,12 @@ try {
   [void](FJ 'FJ_Test_Go' $a.Range('A7') 2); Check 'hidden sheet stays hidden' $h.Visible 0
   Check 'user is told about the hidden sheet' (((Read-Guard $guard) -join ' ') -match 'never changes your workbook') $true
   Check 'still no unsaved change' $b.Saved $true
-  # closed source: opens read-only, nothing written to it
+  # hidden row: must stay hidden. broken link: nothing happens
+  Check 'hidden row reached' (FJ 'FJ_Test_Go' $a.Range('A11') 2) '[main.xlsx]Main!B11'; Check 'hidden row stays hidden' $a.Rows.Item(11).Hidden $true
+  Check 'broken link goes nowhere' (FJ 'FJ_Test_Go' $a.Range('A12') 1) '[main.xlsx]Main!A12'; Check 'no unsaved change after those' $b.Saved $true
+  # closed source: opens as if by hand, nothing written to it
   $at=FJ 'FJ_Test_Go' $a.Range('A8') 2; Check 'closed source reached' $at '[src.xlsx]Src!A1'
-  $o=$xl.Workbooks.Item('src.xlsx'); Check 'source is read-only' $o.ReadOnly $true; Check 'source has no change' $o.Saved $true
+  $o=$xl.Workbooks.Item('src.xlsx'); Check 'source can be edited by the user' $o.ReadOnly $false; Check 'source has no change' $o.Saved $true
   [void](FJ 'FJ_Back'); $o.Close($false)
   Check 'Excel settings as before' "$($xl.Calculation) $($xl.EnableEvents) $($xl.AutomationSecurity) $($xl.EditDirectlyInCell)" $modeBefore
   $b.SaveCopyAs("$dir\after.xlsx")

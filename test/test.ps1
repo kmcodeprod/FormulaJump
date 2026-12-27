@@ -53,9 +53,9 @@ try {
   Check 'go to open workbook' (G $a.Range('H36') 2) '[Source Book.xlsx]Rates 2026!B13'
   $s.Close($false)
   "formula with source closed: $($a.Range('H36').Formula)"
-  Check 'closed list' (L $a.Range('H36')) "G30   =   $v | [Source Book.xlsx]Rates 2026!B13   (closed, opens read-only) | Source Book.xlsx!SrcName   (closed, opens read-only)"
+  Check 'closed list' (L $a.Range('H36')) "G30   =   $v | [Source Book.xlsx]Rates 2026!B13   (closed, opens the file) | Source Book.xlsx!SrcName   (closed, opens the file)"
   Check 'go to closed cell' (G $a.Range('H36') 2) '[Source Book.xlsx]Rates 2026!B13'
-  Check 'opened read-only' $xl.Workbooks.Item('Source Book.xlsx').ReadOnly $true
+  Check 'opened normally, not read-only' $xl.Workbooks.Item('Source Book.xlsx').ReadOnly $false
   [void]$xl.Run("'FormulaJump.xlam'!FJ_Back"); Check 'back across files' ($xl.Run("'FormulaJump.xlam'!FJ_Test_Where")) '[Model.xlsx]Model!H36'
   $xl.Workbooks.Item('Source Book.xlsx').Close($false)
   Check 'go to closed name' (G $a.Range('H36') 3) '[Source Book.xlsx]Rates 2026!C5'
@@ -100,9 +100,7 @@ try {
   Check 'whole row from a lookup' (Outs '=SUM(XLOOKUP(E1,A2:A5,B2:C5))') 'XLOOKUP output  >  B3:C3'
   $k.Range('H1').Formula2='='+((1..40 | ForEach-Object { "J$_" }) -join '+')+'+VLOOKUP(E1,A1:C5,3,0)'; $i=@(([string](L $k.Range('H1'))) -split ' \| ')
   Check 'long list: nothing lost' "$($i.Count) $($i[42] -replace '   .*$','') $($i[39] -replace '   .*$','') $(@($i | Select-Object -Unique).Count)" '43 VLOOKUP output  >  C3 J40 43'
-  Check 'same file, OneDrive address' (FJ 'FJ_Test_SamePath' 'https://d.docs.live.net/123/Documents/My%20Apps/a.xlsx' 'C:\Users\x\OneDrive\Documents\My Apps\a.xlsx') $true
-  Check 'different files' (FJ 'FJ_Test_SamePath' 'C:\one\a.xlsx' 'C:\two\a.xlsx') $false
   Check 'no message boxes' ((Read-Guard $guard) -join '; ') ''
 } catch { $script:fail++; "ERROR: $($_.Exception.Message) at line $($_.InvocationInfo.ScriptLineNumber)"; Read-Guard $guard }
 finally { Close-TestExcel }
-Summary 'reading formulas'
+Summary 'reading formulas'

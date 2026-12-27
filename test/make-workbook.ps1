@@ -84,7 +84,7 @@ try {
    @('Special links','=SUM(SalesTbl[Revenue])*TaxRate','SalesTbl[Revenue]  >  Sales!G5:G16; TaxRate  >  Rates!B11','$#,##0','Table column and named cell.'),
    @('Special links','=SUM(Jan:Mar!B2)+D7','Jan:Mar!B2   (goes to Jan); D7','$#,##0','Same cell on three sheets.'),
    @('Special links','=LET(amt,D7,rate,Mortgage!B13,amt*(1+rate))','D7; Mortgage!B13','#,##0.00','The names amt and rate are ignored.'),
-   @('Special links',"=D7*${x}B5","D7; ${xe}B5",'#,##0.00','Link to another workbook. Try it with that file closed: it opens read-only.'),
+   @('Special links',"=D7*${x}B5","D7; ${xe}B5",'#,##0.00','Link to another workbook. Try it with that file closed: it opens at the right cell.'),
    @('Special links',"=VLOOKUP(""EUR"",${x}A5:B7,2,FALSE)*D7","${xe}A5:B7; D7; VLOOKUP output  >  ${xe}B6",'#,##0.00','Lookup in another workbook. The exact cell is listed only while that file is open.'),
    @('No links','=ROUND(PI(),2)+10','','0.00','Nothing to jump to. Does whatever Excel normally does.'),
    @('Combined','=SUMIF(Sales!C5:C16,XLOOKUP(110,Rates!C5:C8,Rates!A5:A8),Sales!G5:G16)','Sales!C5:C16; Rates!C5:C8; Rates!A5:A8; Sales!G5:G16; XLOOKUP output  >  Rates!A6','$#,##0','XLOOKUP inside SUMIF: it finds which product costs $110 (Chair), then SUMIF adds up its sales.'),

@@ -6,8 +6,16 @@ Option Explicit
 Private Declare PtrSafe Function GetAsyncKeyState Lib "user32" (ByVal vKey As Long) As Integer
 Private Declare PtrSafe Function ShellExecuteW Lib "shell32" (ByVal hwnd As LongPtr, ByVal verb As LongPtr, ByVal file As LongPtr, ByVal params As LongPtr, ByVal folder As LongPtr, ByVal show As Long) As LongPtr
 
+Private Declare PtrSafe Function RegOpenKeyExW Lib "advapi32" (ByVal hKey As LongPtr, ByVal path As LongPtr, ByVal opt As Long, ByVal access As Long, res As LongPtr) As Long
+Private Declare PtrSafe Function RegEnumKeyExW Lib "advapi32" (ByVal hKey As LongPtr, ByVal i As Long, ByVal buf As LongPtr, n As Long, ByVal r As LongPtr, ByVal cls As LongPtr, ByVal nCls As LongPtr, ByVal t As LongPtr) As Long
+Private Declare PtrSafe Function RegGetValueW Lib "advapi32" (ByVal hKey As LongPtr, ByVal path As LongPtr, ByVal item As LongPtr, ByVal flags As Long, ByVal kind As LongPtr, ByVal buf As LongPtr, n As Long) As Long
+Private Declare PtrSafe Function RegCloseKey Lib "advapi32" (ByVal hKey As LongPtr) As Long
+
+Private Const HKEY_CURRENT_USER As Long = &H80000001
+Private Const SYNC_KEY As String = "Software\SyncEngines\Providers\OneDrive"
+Private Const PATH_SAME As Long = 1, PATH_DIFFERENT As Long = 2, PATH_UNSURE As Long = 3
 Private Const APP_TITLE As String = "FormulaJump"
-Private Const FJ_VERSION As String = "0.3.1"    ' shown on the tab; set it to the release being built
+Private Const FJ_VERSION As String = "0.3.2"    ' shown on the tab; set it to the release being built
 Private Const UPDATE_PAGE As String = "https://github.com/kmcodeprod/FormulaJump/releases/latest"
 Private Const MAX_HISTORY As Long = 50
 Private Const LOOKUP_SECONDS As Single = 0.25   ' stop looking for exact lookup cells after this long
@@ -19,6 +27,7 @@ Private Type TLink
     FilePath As String
     SheetName As String
     RefText As String      ' cell address or defined name in the closed workbook
+    IsBroken As Boolean    ' what it linked to was deleted
     IsOutput As Boolean    ' not in the formula itself: a cell the function picked or used
     Pos As String          ' where it appears in the formula: "start,length;start,length"
     Place As String        ' the label in two parts, for the list
@@ -38,6 +47,7 @@ Private mReopenAt As Long          ' the line that was chosen in the list just r
 Private mRibbon As Object
 Private mOn As Boolean, mHighlight As Boolean, mReopen As Boolean     ' the choices on the FormulaJump tab
 Private mLoaded As Boolean
+Private mTestSynced As String                                        ' made-up synced folders for the tests
 Private mTesting As Boolean                                          ' tests must not change the user's choices
 Private mOpened As String                                            ' the page a test asked for, which is not opened
 
@@ -192,6 +202,7 @@ Private Sub ForgetLinks()
     Erase mLinks, mLines
     mCount = 0: mLineCount = 0
     EX_Forget
+    BT_Forget
     mFormula = vbNullString
 End Sub
 
@@ -224,7 +235,7 @@ Private Function AskWhichLink(ByVal cell As Range, ByVal startAt As Long) As Lon
     End With
 
     On Error GoTo Failed
-    If mHighlight Then OV_Prepare mFormula
+    If mHighlight And Len(BT_Text()) > 0 Then OV_Prepare BT_Text()
     Set f = New frmPicker
     AskWhichLink = f.Ask(lines, n, mCount, mHistory.Count > 0, x, yTop, yBottom, startAt)
     OV_Close
@@ -242,13 +253,13 @@ Public Sub FJ_Preview(ByVal i As Long)
     On Error Resume Next
     If Not mHighlight Then Exit Sub
     If i >= 1 And i <= mCount Then
-        OV_ShowFormula mFormula, mLinks(i).Pos
+        OV_ShowFormula BT_Text(), BT_Parts(mLinks(i).Pos)
         OV_ClearCells
         If Not mLinks(i).Target Is Nothing Then
             If mLinks(i).Target.Worksheet Is ActiveSheet Then OV_ShowCells mLinks(i).Target
         End If
     Else
-        OV_ShowFormula mFormula, ""
+        OV_ShowFormula "", ""
         OV_ClearCells
     End If
 End Sub
@@ -256,7 +267,13 @@ End Sub
 ' ---------- navigation ----------
 
 Private Sub GoToLink(ByVal i As Long)
-    Dim rng As Range, book0 As String, sheet0 As String, addr0 As String
+    Dim rng As Range, book0 As String, sheet0 As String, addr0 As String, from As Range, problem As String
+    If mLinks(i).IsBroken Then
+        MsgBox mLinks(i).Place & " is a broken link. The cells, sheet or table it used were deleted, " & _
+               "so there is nowhere to go.", vbInformation, APP_TITLE
+        Exit Sub
+    End If
+    Set from = ActiveCell
     On Error GoTo Fail
     book0 = ActiveWorkbook.Name: sheet0 = ActiveSheet.Name: addr0 = ActiveCell.Address
     If mLinks(i).IsClosed Then
@@ -264,15 +281,25 @@ Private Sub GoToLink(ByVal i As Long)
     Else
         Set rng = mLinks(i).Target
     End If
-    If rng Is Nothing Then Exit Sub
-    If JumpTo(rng) Then
+    If rng Is Nothing Then StayAt from: Exit Sub
+    If Not JumpTo(rng) Then
+        StayAt from
+    Else
         mHistory.Add Array(book0, sheet0, addr0, rng.Worksheet.Parent.Name, rng.Worksheet.Name, FullAddress(rng), i)
         If mHistory.Count > MAX_HISTORY Then mHistory.Remove 1
         ShowReturn rng
     End If
     Exit Sub
 Fail:
-    MsgBox "Could not go to " & mLinks(i).Label & vbLf & vbLf & Err.Description, vbExclamation, APP_TITLE
+    problem = Err.Description
+    StayAt from
+    MsgBox "Could not go to " & mLinks(i).Place & vbLf & vbLf & problem, vbExclamation, APP_TITLE
+End Sub
+
+' A workbook that was just opened comes to the front. When the jump fails, don't leave the user there.
+Private Sub StayAt(ByVal from As Range)
+    On Error Resume Next
+    If Not ActiveWorkbook Is from.Worksheet.Parent Then Application.Goto from
 End Sub
 
 Private Function JumpTo(ByVal rng As Range) As Boolean
@@ -285,6 +312,20 @@ Private Function JumpTo(ByVal rng As Range) As Boolean
     End If
     Application.Goto rng
     JumpTo = True
+    If OutOfSight(rng) Then
+        MsgBox "You are now on " & rng.Areas(1).Address(False, False) & IIf(rng.Areas.Count > 1, " and others", "") & _
+               ", but it can't be seen: the row or column is hidden or filtered out." & vbLf & vbLf & _
+               "FormulaJump never changes your workbook, so it won't unhide it.", vbInformation, APP_TITLE
+    End If
+End Function
+
+' True when every row or every column of the range is hidden. Excel gives those no height or width.
+Private Function OutOfSight(ByVal rng As Range) As Boolean
+    Dim a As Range
+    For Each a In rng.Areas
+        If a.Height > 0 And a.Width > 0 Then Exit Function
+    Next a
+    OutOfSight = True
 End Function
 
 Private Function OpenSource(ByRef lk As TLink) As Range
@@ -295,11 +336,16 @@ Private Function OpenSource(ByRef lk As TLink) As Range
     Set wb = Workbooks(fileName)
     On Error GoTo 0
     If Not wb Is Nothing Then
-        If Not SamePath(wb.FullName, lk.FilePath) Then
-            MsgBox "A different file called " & fileName & " is already open. Close it first." & vbLf & vbLf & _
-                   "The formula needs:" & vbLf & lk.FilePath, vbExclamation, APP_TITLE
-            Exit Function
-        End If
+        Select Case ComparePaths(wb.FullName, lk.FilePath)
+            Case PATH_DIFFERENT
+                MsgBox "A different file called " & fileName & " is already open. Close it first." & vbLf & vbLf & _
+                       "The formula needs:" & vbLf & lk.FilePath & vbLf & vbLf & "Open now:" & vbLf & wb.FullName, vbExclamation, APP_TITLE
+                Exit Function
+            Case PATH_UNSURE
+                If MsgBox("A file called " & fileName & " is already open, but it may not be the one the formula uses." & vbLf & vbLf & _
+                          "The formula needs:" & vbLf & lk.FilePath & vbLf & vbLf & "Open now:" & vbLf & wb.FullName & vbLf & vbLf & _
+                          "Go to the open file?", vbQuestion Or vbOKCancel Or vbDefaultButton2, APP_TITLE) <> vbOK Then Exit Function
+        End Select
     Else
         If InStr(lk.FilePath, "://") = 0 Then
             If Not CreateObject("Scripting.FileSystemObject").FileExists(lk.FilePath) Then
@@ -312,7 +358,8 @@ Private Function OpenSource(ByRef lk As TLink) As Range
         security = Application.AutomationSecurity
         Application.AutomationSecurity = 2        ' msoAutomationSecurityByUI
         On Error GoTo Restore
-        Set wb = Workbooks.Open(Filename:=lk.FilePath, UpdateLinks:=0, ReadOnly:=True, AddToMru:=False)
+        ' Not read-only: the user can work in it as usual. FormulaJump itself never changes or saves it.
+        Set wb = Workbooks.Open(Filename:=lk.FilePath, UpdateLinks:=0, AddToMru:=False)
         On Error GoTo 0
         Application.AutomationSecurity = security
     End If
@@ -320,7 +367,11 @@ Private Function OpenSource(ByRef lk As TLink) As Range
     If Len(lk.SheetName) > 0 Then
         Set OpenSource = wb.Worksheets(lk.SheetName).Range(lk.RefText)
     Else
+        On Error Resume Next
         Set OpenSource = wb.Names(lk.RefText).RefersToRange
+        If OpenSource Is Nothing Then Set OpenSource = TryRange(wb.Worksheets(1), lk.RefText)      ' a table, or a name that works out its cells
+        On Error GoTo 0
+        If OpenSource Is Nothing Then Err.Raise vbObjectError + 1, , "The file is open, but it has no table or name with cells called " & lk.RefText & "."
     End If
     Exit Function
 Restore:
@@ -328,16 +379,70 @@ Restore:
     Err.Raise Err.Number, , Err.Description
 End Function
 
-' OneDrive and SharePoint files can have a web address while the formula has a folder path.
-Private Function SamePath(ByVal a As String, ByVal b As String) As Boolean
-    Dim pa() As String, pb() As String, n As Long
-    a = LCase$(Replace(Replace(a, "\", "/"), "%20", " "))
-    b = LCase$(Replace(Replace(b, "\", "/"), "%20", " "))
-    If a = b Then SamePath = True: Exit Function
-    If (InStr(a, "://") > 0) = (InStr(b, "://") > 0) Then Exit Function
-    pa = Split(a, "/"): pb = Split(b, "/")
+' A OneDrive or SharePoint file can have a web address while the formula has a folder path. Windows keeps a list of
+' the folders that are synced and their web addresses, which tells whether the two are the same file.
+Private Function ComparePaths(ByVal a As String, ByVal b As String) As Long
+    Dim web As String, disk As String, item As Variant, pa() As String, pb() As String
+    web = PlainPath(a): disk = PlainPath(b)
+    ComparePaths = PATH_SAME
+    If web = disk Then Exit Function
+    ComparePaths = PATH_DIFFERENT
+    If (InStr(web, "://") > 0) = (InStr(disk, "://") > 0) Then Exit Function
+    If InStr(web, "://") = 0 Then disk = web: web = PlainPath(b)
+    For Each item In SyncedFolders()
+        If IsSyncedCopy(web, disk, PlainPath(item(0)), PlainPath(item(1))) Then ComparePaths = PATH_SAME: Exit Function
+    Next item
+    ' Not on the list, such as a shared folder added to OneDrive. The same folder and file name may or may not be the same file.
+    pa = Split(web, "/"): pb = Split(disk, "/")
     If UBound(pa) < 1 Or UBound(pb) < 1 Then Exit Function
-    SamePath = (pa(UBound(pa)) = pb(UBound(pb))) And (pa(UBound(pa) - 1) = pb(UBound(pb) - 1))
+    If pa(UBound(pa)) = pb(UBound(pb)) And pa(UBound(pa) - 1) = pb(UBound(pb) - 1) Then ComparePaths = PATH_UNSURE
+End Function
+
+Private Function PlainPath(ByVal p As String) As String
+    PlainPath = LCase$(Replace(Replace(p, "\", "/"), "%20", " "))
+    If Right$(PlainPath, 1) = "/" Then PlainPath = Left$(PlainPath, Len(PlainPath) - 1)
+End Function
+
+' folder is synced with the web address root.
+Private Function IsSyncedCopy(ByVal web As String, ByVal disk As String, ByVal folder As String, ByVal root As String) As Boolean
+    Dim inFolder As String, inRoot As String, between As String
+    If Len(folder) = 0 Or Len(root) = 0 Then Exit Function
+    If Left$(disk, Len(folder) + 1) <> folder & "/" Or Left$(web, Len(root) + 1) <> root & "/" Then Exit Function
+    inFolder = Mid$(disk, Len(folder) + 1)
+    inRoot = Mid$(web, Len(root) + 1)
+    If inFolder = inRoot Then IsSyncedCopy = True: Exit Function
+    If Right$(inRoot, Len(inFolder)) <> inFolder Then Exit Function
+    ' Syncing one folder of a library makes "Site - Folder", but the address is still that of the whole library.
+    between = Left$(inRoot, Len(inRoot) - Len(inFolder))
+    between = Mid$(between, InStrRev(between, "/") + 1)
+    IsSyncedCopy = Len(between) > 0 And Right$(folder, Len(between) + 3) = " - " & between
+End Function
+
+' Each item: folder on this PC, web address. Only read when a file with the right name is already open.
+Private Function SyncedFolders() As Collection
+    Dim out As New Collection, part As Variant, hKey As LongPtr, i As Long, n As Long, buf As String, key As String, web As String
+    Set SyncedFolders = out
+    If mTesting And Len(mTestSynced) > 0 Then
+        For Each part In Split(mTestSynced, ";"): out.Add Split(part, "|"): Next part
+        Exit Function
+    End If
+    If RegOpenKeyExW(HKEY_CURRENT_USER, StrPtr(SYNC_KEY), 0, &H20019, hKey) <> 0 Then Exit Function      ' read only
+    Do
+        n = 260: buf = String$(n, vbNullChar)
+        If RegEnumKeyExW(hKey, i, StrPtr(buf), n, 0, 0, 0, 0) <> 0 Then Exit Do
+        key = Left$(buf, n)
+        web = RegText(hKey, key, "UrlNamespace")
+        If InStr(InStr(web, "://") + 3, web, "/") = 0 Then web = web & "/" & RegText(hKey, key, "CID")   ' a personal OneDrive
+        out.Add Array(RegText(hKey, key, "MountPoint"), web)
+        i = i + 1
+    Loop
+    RegCloseKey hKey
+End Function
+
+Private Function RegText(ByVal hKey As LongPtr, ByVal key As String, ByVal item As String) As String
+    Dim buf As String, n As Long
+    buf = String$(2048, vbNullChar): n = 4096
+    If RegGetValueW(hKey, StrPtr(key), StrPtr(item), 2, 0, StrPtr(buf), n) = 0 Then RegText = Left$(buf, InStr(buf, vbNullChar) - 1)
 End Function
 
 ' The Return button, the shortcut and Back in the list: go back, then show the same list again.
@@ -418,6 +523,7 @@ Private Sub CollectLinks(ByVal cell As Range)
     seen.CompareMode = vbTextCompare
     Set known = CreateObject("Scripting.Dictionary")      ' the same text is worked out only once
     mFormula = FormulaText(cell)
+    BT_Read cell, mFormula
     EX_Read mFormula
     EX_Explain cell
     ReDim outs(0 To EX_Count()): ReDim boxes(0 To EX_Count()): nextF = 1
@@ -593,6 +699,7 @@ Private Function ResolveLink(ByVal tok As String, ByVal cell As Range, ByRef lk 
     Dim rng As Range, addr As String, is3D As Boolean, plain As String
     lk = blank
 
+    If HasRefError(tok) Then SetBroken lk, tok: ResolveLink = True: Exit Function
     If Left$(tok, 1) = "[" And BangPos(tok) = 0 Then     ' [@Amt] inside a table
         If cell.ListObject Is Nothing Then Exit Function
         tok = cell.ListObject.Name & tok
@@ -620,7 +727,7 @@ Private Function ResolveLink(ByVal tok As String, ByVal cell As Range, ByRef lk 
                 lk.RefText = ref
                 lk.Label = Mid$(prefix, InStrRev(Replace(prefix, "/", "\"), "\") + 1) & "!" & ref
             End If
-            lk.Label = lk.Label & "   (closed, opens read-only)"
+            lk.Label = lk.Label & "   (closed, opens the file)"
             ResolveLink = True
             Exit Function
         End If
@@ -632,7 +739,10 @@ Private Function ResolveLink(ByVal tok As String, ByVal cell As Range, ByRef lk 
     End If
 
     Set rng = RangeOf(tok, cell)
-    If rng Is Nothing Then Exit Function      ' LET variables, constants, broken names
+    If rng Is Nothing Then                    ' LET variables, constants, broken names
+        If NameIsBroken(tok, cell.Worksheet) Then SetBroken lk, tok: ResolveLink = True
+        Exit Function
+    End If
 
     Set lk.Target = rng
     addr = ShortAddress(rng, cell)
@@ -647,6 +757,25 @@ Private Function ResolveLink(ByVal tok As String, ByVal cell As Range, ByRef lk 
     End If
     ResolveLink = True
 End Function
+
+' #REF!, #REF!A1:A5, Sheet1!#REF! or Table1[#REF!]: Excel's mark for something that was deleted.
+Private Function HasRefError(ByVal tok As String) As Boolean
+    If Left$(tok, 1) = "'" Then tok = Mid$(tok, SkipQuoted(tok, 1, "'"))     ' not in the name of a sheet
+    HasRefError = InStr(1, tok, "#REF!", vbTextCompare) > 0
+End Function
+
+Private Function NameIsBroken(ByVal tok As String, ByVal ws As Worksheet) As Boolean
+    Dim nm As Name
+    If InStr(tok, "!") > 0 Then Exit Function
+    Set nm = FindName(tok, ws)
+    If Not nm Is Nothing Then NameIsBroken = InStr(1, nm.RefersTo, "#REF!", vbTextCompare) > 0
+End Function
+
+Private Sub SetBroken(ByRef lk As TLink, ByVal tok As String)
+    lk.IsBroken = True
+    tok = Replace(Replace(tok, "$", ""), "'", "")
+    lk.Label = Mid$(tok, InStrRev(Replace(tok, "/", "\"), "\") + 1) & "   (broken link)"       ' without the folder
+End Sub
 
 ' The cells behind one reference in the formula, or Nothing.
 Public Function RangeOf(ByVal tok As String, ByVal cell As Range) As Range
@@ -929,11 +1058,8 @@ End Function
 
 ' A defined name can hide a formula: check that one too.
 Private Function NameIsSafe(ByVal tok As String, ByVal ws As Worksheet) As Boolean
-    Dim nm As Name, bare As String, def As String
-    bare = Mid$(tok, InStrRev(tok, "!") + 1)
-    On Error Resume Next
-    Set nm = ws.Names(bare)
-    If nm Is Nothing Then Set nm = ws.Parent.Names(bare)
+    Dim nm As Name, def As String
+    Set nm = FindName(Mid$(tok, InStrRev(tok, "!") + 1), ws)
     If nm Is Nothing Then
         NameIsSafe = True
     Else
@@ -941,6 +1067,12 @@ Private Function NameIsSafe(ByVal tok As String, ByVal ws As Worksheet) As Boole
         NameIsSafe = (InStr(def, "(") = 0)
         If Not NameIsSafe Then NameIsSafe = OnlySafeCalls(def) And InStr(def, ":\") = 0 And InStr(def, "://") = 0
     End If
+End Function
+
+Private Function FindName(ByVal bare As String, ByVal ws As Worksheet) As Name
+    On Error Resume Next
+    Set FindName = ws.Names(bare)
+    If FindName Is Nothing Then Set FindName = ws.Parent.Names(bare)
 End Function
 
 Public Function TryRange(ByVal ws As Worksheet, ByVal txt As String) As Range
@@ -981,7 +1113,9 @@ Public Function ExtractRefs(ByVal f As String) As Collection
         ElseIf c = "{" Then
             i = SkipArray(f, i)
         ElseIf c = "#" Then
+            s = i
             i = SkipError(f, i)
+            If IsRefError(f, s) Then AddToken out, f, s, i, False
         ElseIf c = "'" Then
             s = i
             i = SkipQuoted(f, i, "'")
@@ -1023,7 +1157,11 @@ End Sub
 ' Reads the part after any sheet prefix, starting at p. The token starts at s.
 Private Function ReadRef(ByVal f As String, ByVal s As Long, ByVal p As Long, ByVal out As Collection) As Long
     Dim i As Long, j As Long, w As String
-    If Mid$(f, p, 1) = "#" Then ReadRef = SkipError(f, p): Exit Function
+    If Mid$(f, p, 1) = "#" Then
+        ReadRef = SkipError(f, p)
+        If IsRefError(f, p) Then AddToken out, f, s, ReadRef, False
+        Exit Function
+    End If
     i = SkipWord(f, p)
     If i = p Then ReadRef = p + 1: Exit Function
     w = Mid$(f, p, i - p)
@@ -1152,12 +1290,26 @@ Public Function SkipBrackets(ByVal f As String, ByVal i As Long) As Long
     SkipBrackets = i
 End Function
 
+Private Function IsRefError(ByVal f As String, ByVal i As Long) As Boolean
+    IsRefError = StrComp(Mid$(f, i, 5), "#REF!", vbTextCompare) = 0
+End Function
+
 Public Function SkipError(ByVal f As String, ByVal i As Long) As Long
-    Dim e As Variant
+    Dim e As Variant, j As Long
     For Each e In Array("#REF!", "#N/A", "#NAME?", "#VALUE!", "#DIV/0!", "#NUM!", "#NULL!", "#SPILL!", "#CALC!")
         If StrComp(Mid$(f, i, Len(e)), e, vbTextCompare) = 0 Then
             i = i + Len(e)
-            If e = "#REF!" Then i = SkipWord(f, i)
+            If e = "#REF!" Then                 ' a deleted sheet leaves #REF!A1:A5, or #REF!#REF!
+                If IsRefError(f, i) Then i = i + 5
+                j = SkipWord(f, i)
+                If j > i And Mid$(f, j, 1) <> "(" Then
+                    i = j
+                    If Mid$(f, i, 1) = ":" Then
+                        j = SkipWord(f, i + 1)
+                        If j > i + 1 And Mid$(f, j, 1) <> "(" And Mid$(f, j, 1) <> "!" Then i = j
+                    End If
+                End If
+            End If
             SkipError = i
             Exit Function
         End If
@@ -1260,6 +1412,11 @@ Public Function FJ_Test_Where() As String
     FJ_Test_Where = "[" & ActiveWorkbook.Name & "]" & ActiveSheet.Name & "!" & Selection.Address(False, False)
 End Function
 
-Public Function FJ_Test_SamePath(ByVal a As String, ByVal b As String) As Boolean
-    FJ_Test_SamePath = SamePath(a, b)
+Public Function FJ_Test_SamePath(ByVal a As String, ByVal b As String) As String
+    FJ_Test_SamePath = Choose(ComparePaths(a, b), "same", "different", "unsure")
 End Function
+
+' Made-up synced folders: "folder|address;folder|address". Empty: the real ones.
+Public Sub FJ_Test_Synced(ByVal list As String)
+    mTesting = True: mTestSynced = list
+End Sub

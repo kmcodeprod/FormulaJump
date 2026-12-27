@@ -42,14 +42,18 @@ This one has an XLOOKUP inside a SUMIFS inside an IF. The list shows which rows 
 It works with:
 
 - cells and ranges on the same sheet or other sheets
-- other workbooks, including closed ones, which open read-only at the right cell
+- other workbooks, including closed ones, which open at the right cell
 - named ranges, tables and spill ranges
+
+If a link is broken because its cells, sheet or table were deleted, the list says so. If a cell is in a hidden or filtered row, FormulaJump tells you.
 
 ## It never changes your workbook
 
 FormulaJump only shows and jumps. It never edits values, formulas, formatting or sheets, and never saves a file. The orange highlights and the Return button are drawn on top of Excel, not in your sheet. If a link goes to a hidden sheet, it tells you and leaves the sheet hidden.
 
 An automatic test checks this by comparing every part of a workbook file before and after using the add-in.
+
+A linked workbook opens normally, as if you had opened it yourself, so you can edit and save it. FormulaJump never does either.
 
 When you open a linked workbook, Excel itself may refresh the linked numbers to that file's current values, just as it does when you open the file yourself.
 

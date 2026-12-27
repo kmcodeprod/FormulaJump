@@ -60,6 +60,7 @@ Private mBox As RECT               ' the text box inside it
 Private mBack As Long              ' the colour behind its text
 Private mPix() As Long             ' its picture, as colours
 Private mShotDC As LongPtr, mShotBmp As LongPtr, mShotOld As LongPtr
+Private mListSep As String         ' between arguments: a semicolon in French Excel, for example
 Private mReady As String           ' the formula worked out below
 Private Const EDGE_X As Long = 3, EDGE_Y As Long = 2
 Private mKeep As Boolean, mDrawing() As Long
@@ -229,6 +230,7 @@ End Function
 Public Sub OV_Prepare(ByVal f As String)
     Dim t As Long, was As String
     If mReady = f And mShotDC <> 0 Then Exit Sub
+    mListSep = Application.International(xlListSeparator)
     For t = 1 To 8
         DoEvents
         Sleep 10 * t
@@ -493,7 +495,7 @@ Private Function BreakLines(ByVal f As String, ByRef cw() As Double, ByVal lim A
         If c = vbLf Then
             If line <= 31 Then ends(line) = InkEnd(f, cw, i)
             line = line + 1: x = 0: brk = 0
-        ElseIf InStr(",()+-*/&=<> ", c) > 0 Then
+        ElseIf InStr(",()+-*/&=<> " & mListSep, c) > 0 Then
             brk = i
         End If
     Next i

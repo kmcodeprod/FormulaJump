@@ -23,9 +23,12 @@ try {
     $z=[N]::Rect($top); $d=[Diff]::Count("$files\bar-a.png","$files\bar-b.png",$q.L-$z.L,$q.T-$z.T,$q.Rt-$z.L,$q.B-$z.T)   # the area FormulaJump draws on
      Check "only orange was added: $name" "$($d[0] -gt 100) $($d[1])" 'True 0'
     [void](FJ 'OV_Close') } }
+  $xl.FormulaBarHeight=1; $a.Range('C7').FormulaArray='=SUM(D4:D6*E4:E6)'
+  foreach($v in @('R1C1','C4',-4150),@('array formula','C7',1)){ $xl.ReferenceStyle=$v[2]; [void]$a.Range($v[1]).Select(); Start-Sleep -Milliseconds 300; [void](FJ 'FJ_Test_List' $a.Range($v[1])); [void](FJ 'FJ_Preview' 1); Start-Sleep -Milliseconds 100
+    Check "text found: $($v[0])" ((FJ 'OV_Test_Bar') -split ', ')[0] 'match'; [void](FJ 'OV_Close') }; $xl.ReferenceStyle=1
   Check 'one font for every formula' @($fonts | Select-Object -Unique).Count 1
   "stray pixels:$([Diff]::Where)"
   Check 'no message boxes' ((Read-Guard $guard) -join '; ') ''
 } catch { $script:fail++; "ERROR: $($_.Exception.Message) at line $($_.InvocationInfo.ScriptLineNumber)"; Read-Guard $guard }
-finally { try{ $xl.FormulaBarHeight=$h0 }catch{}; Close-TestExcel }
+finally { try{ $xl.ReferenceStyle=1; $xl.FormulaBarHeight=$h0 }catch{}; Close-TestExcel }
 Summary 'formula bar'
