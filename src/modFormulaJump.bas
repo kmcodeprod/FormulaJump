@@ -7,7 +7,7 @@ Private Declare PtrSafe Function GetAsyncKeyState Lib "user32" (ByVal vKey As Lo
 Private Declare PtrSafe Function ShellExecuteW Lib "shell32" (ByVal hwnd As LongPtr, ByVal verb As LongPtr, ByVal file As LongPtr, ByVal params As LongPtr, ByVal folder As LongPtr, ByVal show As Long) As LongPtr
 
 Private Const APP_TITLE As String = "FormulaJump"
-Private Const FJ_VERSION As String = "0.3.0"    ' shown on the tab; set it to the release being built
+Private Const FJ_VERSION As String = "0.3.1"    ' shown on the tab; set it to the release being built
 Private Const UPDATE_PAGE As String = "https://github.com/kmcodeprod/FormulaJump/releases/latest"
 Private Const MAX_HISTORY As Long = 50
 Private Const LOOKUP_SECONDS As Single = 0.25   ' stop looking for exact lookup cells after this long
