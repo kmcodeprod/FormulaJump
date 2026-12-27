@@ -31,7 +31,7 @@ try {
   $a.Range('A1').Formula2='=ROUND(G30*Data!$B$2,2)-2.04'; $a.Range('A2').Formula2='=VLOOKUP("b",Data!A1:B3,2,FALSE)+G30'; $a.Range('A3').Formula2='=SUM(OFFSET(Data!A1,1,1,2,1))+INDIRECT("Data!B3")'
   $a.Range('A4').Formula2='=FILTER(Data!B2:B3,Data!B2:B3>5)'; $a.Range('A9').Formula2='=IF(G30>1,SUMIF(Data!A1:A3,"b",Data!B1:B3),COUNTIFS(Data!A:A,"a"))'; $a.Range('A7').Formula2='=G30+Secret!A1'; $a.Range('A8').Formula2='=G30+[src.xlsx]Src!A1'
   $a.Range('B11').Formula2='4'; $a.Range('A11').Formula2='=G30+B11'; $g=$b.Worksheets.Add([Type]::Missing,$h); $g.Name='Gone'; $a.Range('A12').Formula2='=SUM(Gone!A1:A5)+G30'; $g.Delete(); $a.Rows.Item(11).Hidden=$true
-  $h.Visible=0; $s.Close($false); $b.SaveAs("$dir\main.xlsx",51); $srcHash=(HashOf "$dir\src.xlsx"); $mainHash=(HashOf "$dir\main.xlsx")
+  $a.Range('A6').Formula2='=Data!B2'; $h.Visible=0; $s.Close($false); $b.SaveAs("$dir\main.xlsx",51); $srcHash=(HashOf "$dir\src.xlsx"); $mainHash=(HashOf "$dir\main.xlsx")
   Open-AddIn; $b.Activate(); $xl.CalculateFull(); $b.Save(); $mainHash=(HashOf "$dir\main.xlsx")
   $b.SaveCopyAs("$dir\before.xlsx"); $modeBefore="$($xl.Calculation) $($xl.EnableEvents) $($xl.AutomationSecurity) $($xl.EditDirectlyInCell)"
   $jumps=0
@@ -45,6 +45,8 @@ try {
   # hidden row: must stay hidden. broken link: nothing happens
   Check 'hidden row reached' (FJ 'FJ_Test_Go' $a.Range('A11') 2) '[main.xlsx]Main!B11'; Check 'hidden row stays hidden' $a.Rows.Item(11).Hidden $true
   Check 'broken link goes nowhere' (FJ 'FJ_Test_Go' $a.Range('A12') 1) '[main.xlsx]Main!A12'; Check 'no unsaved change after those' $b.Saved $true
+  # the shortcut: straight to the only link, nothing on a cell without a formula
+  $b.Activate(); $a.Activate(); [void]$a.Range('A6').Select(); [void](FJ 'FJ_Open'); Check 'shortcut goes to the only link' (FJ 'FJ_Test_Where') '[main.xlsx]Data!B2'; [void](FJ 'FJ_Open'); Check 'shortcut leaves a typed cell alone' "$(FJ 'FJ_Test_Where') $($d.Range('B2').Formula2)" '[main.xlsx]Data!B2 10'; Check 'no unsaved change after the shortcut' $b.Saved $true
   # closed source: opens as if by hand, nothing written to it
   $at=FJ 'FJ_Test_Go' $a.Range('A8') 2; Check 'closed source reached' $at '[src.xlsx]Src!A1'
   $o=$xl.Workbooks.Item('src.xlsx'); Check 'source can be edited by the user' $o.ReadOnly $false; Check 'source has no change' $o.Saved $true

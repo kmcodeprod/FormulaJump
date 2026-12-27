@@ -15,7 +15,7 @@ Private Const HKEY_CURRENT_USER As Long = &H80000001
 Private Const SYNC_KEY As String = "Software\SyncEngines\Providers\OneDrive"
 Private Const PATH_SAME As Long = 1, PATH_DIFFERENT As Long = 2, PATH_UNSURE As Long = 3
 Private Const APP_TITLE As String = "FormulaJump"
-Private Const FJ_VERSION As String = "0.3.2"    ' shown on the tab; set it to the release being built
+Private Const FJ_VERSION As String = "0.4.0"    ' shown on the tab; set it to the release being built
 Private Const UPDATE_PAGE As String = "https://github.com/kmcodeprod/FormulaJump/releases/latest"
 Private Const MAX_HISTORY As Long = 50
 Private Const LOOKUP_SECONDS As Single = 0.25   ' stop looking for exact lookup cells after this long
@@ -29,6 +29,7 @@ Private Type TLink
     RefText As String      ' cell address or defined name in the closed workbook
     IsBroken As Boolean    ' what it linked to was deleted
     IsOutput As Boolean    ' not in the formula itself: a cell the function picked or used
+    IsMany As Boolean      ' the same cell on several sheets
     Pos As String          ' where it appears in the formula: "start,length;start,length"
     Place As String        ' the label in two parts, for the list
     Shown As String
@@ -61,6 +62,7 @@ Public Sub FJ_Start()
     If mHistory Is Nothing Then Set mHistory = New Collection
     OV_Sweep
     Application.OnKey "^+{BACKSPACE}", "'" & Replace(ThisWorkbook.Name, "'", "''") & "'!FJ_Return"
+    Application.OnKey "^+j", "'" & Replace(ThisWorkbook.Name, "'", "''") & "'!FJ_Open"
 End Sub
 
 Public Sub FJ_Stop()
@@ -69,6 +71,7 @@ Public Sub FJ_Stop()
     Set mEvents = Nothing
     OV_Close
     Application.OnKey "^+{BACKSPACE}"
+    Application.OnKey "^+j"
 End Sub
 
 ' ---------- the FormulaJump tab ----------
@@ -126,12 +129,32 @@ Public Sub FJ_Choose(ByVal choice As String, ByVal yes As Boolean)
     If Not mRibbon Is Nothing Then mRibbon.Invalidate
 End Sub
 
-' ---------- called on double-click ----------
+' ---------- called on double-click or Ctrl+Shift+J ----------
 
 ' Returns True when the double-click was handled here.
 Public Function FJ_HandleDoubleClick(ByVal cell As Range) As Boolean
     If mBusy Then FJ_HandleDoubleClick = True: Exit Function
     FJ_HandleDoubleClick = OpenLinks(cell, 1, False)
+End Function
+
+' Ctrl+Shift+J does the same for the selected cell. It beeps when there is nothing to show.
+Public Sub FJ_Open()
+    Dim cell As Range
+    If mBusy Then Exit Sub
+    On Error Resume Next
+    Set cell = ActiveCell                   ' none on a chart sheet
+    If Not cell Is Nothing Then If Not InView(cell) Then Application.Goto cell
+    On Error GoTo 0
+    If cell Is Nothing Then Beep: Exit Sub
+    If Not OpenLinks(cell, 1, False) Then Beep
+End Sub
+
+' The list opens under the cell, so the cell must be on the screen.
+Private Function InView(ByVal cell As Range) As Boolean
+    Dim p As Pane
+    For Each p In ActiveWindow.Panes
+        If Not Application.Intersect(p.VisibleRange, cell) Is Nothing Then InView = True: Exit Function
+    Next p
 End Function
 
 ' Shows the links of a cell and goes to the chosen one. reopened: after Return, so only show the list.
@@ -577,8 +600,46 @@ Private Sub AddLink(ByRef lk As TLink, ByVal level As Long, ByVal argName As Str
     mLines(mLineCount).Shown = lk.Shown
     mLines(mLineCount).IsOutput = lk.IsOutput
     mLines(mLineCount).Used = isUsed
+    mLines(mLineCount).Mark = MarkOf(lk)
     If Not isUsed Then If Not EX_F(k).Off Then mLines(mLineCount).Shown = "not used"
 End Sub
+
+' What the linked cell holds. It looks at that one cell only: checking a whole range could be slow.
+Private Function MarkOf(ByRef lk As TLink) As Long
+    Dim v As Variant
+    If lk.IsBroken Then MarkOf = MARK_ERROR: Exit Function
+    If lk.Target Is Nothing Or lk.IsMany Then Exit Function
+    If lk.Target.CountLarge > 1 Then Exit Function
+    v = lk.Target.Value2
+    If IsError(v) Then
+        MarkOf = MARK_ERROR
+    ElseIf IsEmpty(v) Then
+        MarkOf = 0
+    ElseIf lk.Target.HasFormula Or IsSpilled(lk.Target) Then
+        MarkOf = MARK_FORMULA
+    ElseIf Not IsLoaded(lk.Target) Then
+        MarkOf = MARK_TYPED
+    End If
+End Function
+
+' Filled by a formula in another cell.
+Private Function IsSpilled(ByVal cell As Object) As Boolean
+    Dim from As Object
+    On Error Resume Next                    ' older versions of Excel don't have this
+    Set from = cell.SpillParent
+    IsSpilled = Not from Is Nothing
+End Function
+
+' Filled by a PivotTable or a query, so nobody typed it.
+Private Function IsLoaded(ByVal cell As Range) As Boolean
+    Dim pt As PivotTable, lo As ListObject
+    On Error Resume Next
+    Set pt = cell.PivotTable
+    Set lo = cell.ListObject
+    If Not pt Is Nothing Then IsLoaded = True
+    If Not lo Is Nothing Then IsLoaded = lo.SourceType <> xlSrcRange
+End Function
+
 Private Sub NewLine(ByVal kind As Long, ByVal level As Long, ByVal text As String)
     mLineCount = mLineCount + 1
     If mLineCount > UBound(mLines) Then ReDim Preserve mLines(1 To mLineCount * 2)
@@ -748,6 +809,7 @@ Private Function ResolveLink(ByVal tok As String, ByVal cell As Range, ByRef lk 
     addr = ShortAddress(rng, cell)
     plain = Replace(Replace(tok, "$", ""), "'", "")
     If is3D Then
+        lk.IsMany = True
         lk.Label = plain & "   (goes to " & prefix & ")"
     ElseIf StrComp(plain, Replace(addr, "'", ""), vbTextCompare) = 0 _
         Or StrComp(Mid$(plain, InStrRev(plain, "!") + 1), rng.Address(False, False), vbTextCompare) = 0 Then
@@ -1348,6 +1410,15 @@ Public Function FJ_Test_Lines(ByVal cell As Range) As String
         End With
     Next i
     FJ_Test_Lines = s
+End Function
+
+' The mark of each link in the list.
+Public Function FJ_Test_Marks(ByVal cell As Range) As String
+    Dim i As Long
+    CollectLinks cell
+    For i = 1 To mLineCount
+        If mLines(i).Kind = LINE_LINK Then FJ_Test_Marks = FJ_Test_Marks & IIf(Len(FJ_Test_Marks) > 0, " | ", "") & mLines(i).Place & " " & Choose(mLines(i).Mark + 1, "none", "formula", "typed", "error")
+    Next i
 End Function
 
 ' The list as a picture, with one link marked. tall: height in pixels, 0 for all of it.

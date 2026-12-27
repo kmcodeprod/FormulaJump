@@ -32,9 +32,9 @@ Moving the selection, scrolling and switching sheets are allowed. When a source 
 
 **Workbooks must not get slower because of FormulaJump.** Consider speed in every change, not afterwards.
 
-- Do nothing while the user works normally: no timers, no background loops, no recalculation, no scanning of sheets or workbooks. Only a double-click, Return or the FormulaJump tab may start work.
+- Do nothing while the user works normally: no timers, no background loops, no recalculation, no scanning of sheets or workbooks. Only a double-click, Ctrl+Shift+J, Return or the FormulaJump tab may start work.
 - The only event that is always on is the double-click. Anything else is on only while the Return button shows.
-- Read only the cells the formula links to. Never loop over cells, and never read a whole range to show a count.
+- Read only the cells the formula links to. Never loop over cells, and never read a whole range to show a count or a symbol.
 - Limit work that could be slow, such as `LOOKUP_SECONDS` for exact lookup cells.
 - Release everything afterwards: windows, graphics and links to the user's cells.
 - `test/speed.ps1` compares Excel with FormulaJump on and off. It must pass for every change to `src`. Never raise a limit to make a change pass. Tell the user the before and after numbers when they change noticeably.
@@ -42,7 +42,7 @@ Moving the selection, scrolling and switching sheets are allowed. When a source 
 ## Working on it
 
 - Code is in `src`. `build.ps1` creates `FormulaJump.xlam`. VBA needs Windows (CRLF) line endings.
-- Tests: `test/viewonly.ps1` (nothing changes), `test/test.ps1` (reading formulas), `test/explain.ps1` (argument names, IF branches, SUMIF rows), `test/links.ps1` (broken links, hidden cells, closed files, files with the same name, the text in the formula bar), `test/pictures.ps1` (pictures of the list), `test/animations.ps1` (the two GIFs on the project page), `test/make-workbook.ps1` (creates the test workbook and checks every formula), `test/ui.ps1` (real double-clicks and screenshots), `test/ui-return.ps1` (Return, Back, frozen rows and the options), `test/bar.ps1` (the formula bar keeps Excel's look), `test/tab.ps1` (the FormulaJump tab), `test/privacy.ps1` (rule 2), `test/speed.ps1` (rule 3).
+- Tests: `test/viewonly.ps1` (nothing changes), `test/test.ps1` (reading formulas), `test/explain.ps1` (argument names, IF branches, SUMIF rows), `test/links.ps1` (broken links, hidden cells, closed files, files with the same name, the text in the formula bar), `test/marks.ps1` (the symbols in the list, and Ctrl+Shift+J), `test/pictures.ps1` (pictures of the list), `test/animations.ps1` (the two GIFs on the project page), `test/make-workbook.ps1` (creates the test workbook and checks every formula), `test/ui.ps1` (real double-clicks and screenshots), `test/ui-return.ps1` (Return, Back, frozen rows, the options and the real Ctrl+Shift+J), `test/bar.ps1` (the formula bar keeps Excel's look), `test/tab.ps1` (the FormulaJump tab), `test/privacy.ps1` (rule 2), `test/speed.ps1` (rule 3).
 - Run `test/ui.ps1`, `test/ui-return.ps1`, `test/tab.ps1` and `test/speed.ps1` one at a time: the first three take the keyboard, so the user's typing could land in them; the last needs a quiet PC.
 - Never copy the screen in a test: it can show the user's private windows. `[N]::Screen` pictures only the test Excel. Prefer off-screen windows (`$xl.Left=-2500`).
 - The highlight in the formula bar tints a picture of Excel's own bar. Don't redraw its text or cover more than its text box. The other tests can run at the same time.

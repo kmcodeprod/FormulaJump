@@ -3,8 +3,8 @@
   <ribbon>
     <tabs>
       <tab id="fjTab" label="FormulaJump" insertAfterMso="TabView">
-        <group id="fjMain" label="Double-click a formula to see its links">
-          <toggleButton id="fjOn" size="large" imageMso="TracePrecedents" getLabel="FJ_GetLabel" getPressed="FJ_GetPressed" onAction="FJ_SetPressed" screentip="Turn FormulaJump on or off" supertip="When it is off, double-clicking works as usual in Excel."/>
+        <group id="fjMain" label="Double-click a formula or press Ctrl+Shift+J">
+          <toggleButton id="fjOn" size="large" imageMso="TracePrecedents" getLabel="FJ_GetLabel" getPressed="FJ_GetPressed" onAction="FJ_SetPressed" screentip="Turn FormulaJump on or off" supertip="When it is off, double-clicking and Ctrl+Shift+J work as usual in Excel."/>
         </group>
         <group id="fjOptions" label="Options">
           <checkBox id="fjHighlight" label="Highlight each link" getPressed="FJ_GetPressed" onAction="FJ_SetPressed" screentip="Highlight each link" supertip="Shows the link in orange in the formula bar and in the sheet as you move through the list. Nothing in the workbook changes."/>

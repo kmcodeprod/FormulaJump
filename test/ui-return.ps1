@@ -37,10 +37,15 @@ try {
   # One link only: straight there and straight back
   Dbl 'D29'; Check 'one link goes straight there' (Wait { (Ret).Count -eq 1 }) $true; Click-Return; Start-Sleep -Milliseconds 900; Check 'and back, with no list' "$(FJ 'FJ_Test_Where') $((Picker).Count)" "${at}D29 0"
 
+  # Ctrl+Shift+J, really pressed
+  function Press-It { [void][N]::SetForegroundWindow($top); Start-Sleep -Milliseconds 400; if(-not [N]::Shortcut($top,0x4A)){ throw 'Excel is not in front, so the shortcut was not pressed' } }
+  [void]$a.Range('D24').Select(); Press-It; Check 'Ctrl+Shift+J opens the list' (Wait { (Picker).Count -eq 1 }) $true; Check 'under the selected cell' (Under (Picker)[0] $a.Range('D24')) $true; Key 53; Check 'and a link can be chosen' (FJ 'FJ_Test_Where') "${at}D4"; [void](Wait { (Ret).Count -eq 1 })
+  $a.Activate(); [void]$a.Range('D27').Select(); $xl.ActiveWindow.ScrollRow=200; Press-It; Check 'a cell out of view comes into view' (Wait { (Picker).Count -eq 1 }) $true; Check 'list under it' (Under (Picker)[0] $a.Range('D27')) $true; Key 27; $xl.ActiveWindow.ScrollRow=20
+
   # The choices on the FormulaJump tab
   [void](FJ 'FJ_Choose' 'Reopen' $false); Open-List 'D24'; Key 53; [void](Wait { (Ret).Count -eq 1 }); Click-Return; Start-Sleep -Milliseconds 900; Check 'no list after Return when unticked' "$(FJ 'FJ_Test_Where') $((Picker).Count)" "${at}D24 0"
   [void](FJ 'FJ_Choose' 'Highlight' $false); Open-List 'D24'; Key 40; Key 40; Check 'no highlights when unticked' (Marks).Count 0; Key 27
-  [void](FJ 'FJ_Choose' 'On' $false); Dbl 'D24'; Start-Sleep -Milliseconds 900; Check 'off: no list' (Picker).Count 0
+  [void](FJ 'FJ_Choose' 'On' $false); Dbl 'D24'; Start-Sleep -Milliseconds 900; Check 'off: no list' (Picker).Count 0; Press-It; Start-Sleep -Milliseconds 900; Check 'off: no shortcut' (Picker).Count 0
   [void](FJ 'FJ_Choose' 'On' $true); $a.Activate(); Open-List 'D24'; Key 27
   Check 'your own choices are untouched' (Choices) $choices
   Check 'no message boxes' ((Read-Guard $guard) -join '; ') ''

@@ -5,6 +5,7 @@ Option Explicit
 Public Const LINE_FUNCTION As Long = 1
 Public Const LINE_LINK As Long = 2
 Public Const LINE_END As Long = 3
+Public Const MARK_FORMULA As Long = 1, MARK_TYPED As Long = 2, MARK_ERROR As Long = 3      ' 0: nothing to say
 
 Public Type TLine
     Kind As Long
@@ -14,6 +15,7 @@ Public Type TLine
     Shown As String        ' its value, or how many cells
     Used As Boolean
     IsOutput As Boolean    ' not in the formula itself: a cell the function picked or used
+    Mark As Long           ' what the cell holds, one of the marks below
 End Type
 Private Type PICTDESC
     Size As Long
@@ -61,6 +63,8 @@ Private mL() As TLine, mN As Long, mDpi As Long
 Private mY() As Long, mBottom() As Long        ' top of each line; bottom of each box
 Private mRow() As Long, mRows As Long          ' line number of each link
 Private mNameW As Long
+Private mMarkW As Long                         ' room for the marks, 0 when no line has one
+Private mLegend As String                      ' what the marks in this list mean
 Private mCorners As Long                       ' for the tests: how the last corners were made
 
 Public Function PN_Px(ByVal v As Long) As Long
@@ -70,16 +74,24 @@ End Function
 ' Works out where everything goes. Gives the width and height in pixels, without the last line with the keys.
 Public Sub PN_Layout(ByRef lines() As TLine, ByVal n As Long, ByVal dpi As Long, ByRef w As Long, ByRef h As Long)
     Dim i As Long, y As Long, dc As LongPtr, fBody As LongPtr, fHead As LongPtr, fSmall As LongPtr, fCell As LongPtr, old As LongPtr
-    Dim stack() As Long, depth As Long, need As Long, x As Long
-    mL = lines: mN = n: mDpi = dpi: mRows = 0: mNameW = 0
+    Dim stack() As Long, depth As Long, need As Long, x As Long, has(0 To 3) As Boolean
+    mL = lines: mN = n: mDpi = dpi: mRows = 0: mNameW = 0: mMarkW = 0: mLegend = ""
     ReDim mY(1 To n): ReDim mBottom(1 To n): ReDim mRow(1 To n): ReDim stack(0 To n)
     dc = CreateCompatibleDC(0)
     fBody = Face(13, 400): fHead = Face(13, 600): fSmall = Face(11, 400): fCell = CellFace()
     old = SelectObject(dc, fBody)
     For i = 1 To n
+        mL(i).Place = Replace(mL(i).Place, "  >  ", "  " & ChrW(&H2192) & "  ")     ' > would look like "greater than"
         If mL(i).Kind = LINE_LINK And Len(mL(i).Name) > 0 Then
             x = Wide(dc, mL(i).Name)
             If x > mNameW Then mNameW = x
+        End If
+        has(mL(i).Mark) = True
+    Next i
+    For i = MARK_FORMULA To MARK_ERROR
+        If has(i) Then
+            mMarkW = PN_Px(22)
+            mLegend = mLegend & MarkSign(i) & " " & Choose(i, "formula", "typed", "error") & "   "
         End If
     Next i
     w = PN_Px(230)
@@ -101,7 +113,7 @@ Public Sub PN_Layout(ByRef lines() As TLine, ByVal n As Long, ByVal dpi As Long,
                 mY(i) = y
                 y = y + PN_Px(ROW_HIGH)
                 If IsCell(i) Then SelectObject dc, fHead
-                need = Wide(dc, mL(i).Shown) + PN_Px(24)
+                need = Wide(dc, mL(i).Shown) + PN_Px(24) + mMarkW
                 If IsCell(i) Then SelectObject dc, fCell
                 need = need + Wide(dc, mL(i).Place)
                 SelectObject dc, fBody
@@ -114,12 +126,23 @@ Public Sub PN_Layout(ByRef lines() As TLine, ByVal n As Long, ByVal dpi As Long,
         If need > 0 Then need = need + x + PN_Px(INSIDE) + BoxInset(mL(i).Level)
         If need > w Then w = need
     Next i
+    SelectObject dc, fSmall                                 ' the last line, with room for how many links are out of view
+    need = Wide(dc, LastLine()) + PN_Px(2 * (PAD + INSIDE) + IIf(mRows > 10, 100, 0))
+    If need > w Then w = need
     If w > PN_Px(760) Then w = PN_Px(760)
     h = y + PN_Px(2)
     SelectObject dc, old
     DeleteObject fBody: DeleteObject fHead: DeleteObject fSmall: DeleteObject fCell
     DeleteDC dc
 End Sub
+
+Private Function LastLine() As String
+    LastLine = mLegend & IIf(Len(mLegend) > 0, "   ", "") & "Enter: go    Esc: close"
+End Function
+
+Private Function MarkSign(ByVal mark As Long) As String
+    MarkSign = Choose(mark, ChrW(&H192) & "x", "#", "!")
+End Function
 
 Public Function PN_FootHeight() As Long
     PN_FootHeight = PN_Px(FOOT)
@@ -205,11 +228,19 @@ Public Function PN_Picture(ByVal w As Long, ByVal view As Long, ByVal top As Lon
                 Say dc, mL(i).Place, x, y + PN_Px(1), rt - PN_Px(INSIDE), IIf(mL(i).Used, Soft(), Faint()), False
             Else
                 If sel > 0 Then If mRow(sel) = i Then Box dc, l + PN_Px(3), y, rt - PN_Px(3), y + PN_Px(ROW_HIGH), 4, OV_Fill(), OV_Fill()
-                ink = IIf(mL(i).Used, Dark(), Faint())
+                ink = IIf(mL(i).Used, IIf(mL(i).Mark = MARK_ERROR, Red(), Dark()), Faint())
                 SelectObject dc, IIf(IsCell(i) And mL(i).Used, fHead, fBody)      ' values are bold
                 vw = Wide(dc, mL(i).Shown)
                 Say dc, mL(i).Shown, rt - PN_Px(INSIDE) - vw, y, rt - PN_Px(INSIDE), ink, True
                 SelectObject dc, fBody
+                If mL(i).Mark > 0 Then
+                    s = MarkSign(mL(i).Mark)
+                    If mL(i).Mark = MARK_ERROR And mL(i).Used Then SelectObject dc, fHead
+                    Say dc, s, x + (PN_Px(14) - Wide(dc, s)) \ 2, y, x + mMarkW, IIf(mL(i).Used, IIf(mL(i).Mark = MARK_ERROR, Red(), Soft()), Faint()), False
+                    SelectObject dc, fBody
+                End If
+                x = x + mMarkW
+                ink = IIf(mL(i).Used, Dark(), Faint())
                 If Len(mL(i).Name) > 0 Then
                     Say dc, mL(i).Name, x, y, x + mNameW + 1, IIf(mL(i).IsOutput, RGB(168, 80, 8), IIf(mL(i).Used, Soft(), Faint())), False
                     x = x + mNameW + PN_Px(12)
@@ -227,8 +258,8 @@ Public Function PN_Picture(ByVal w As Long, ByVal view As Long, ByVal top As Lon
     Fill dc, r, PN_Grey()
     SelectObject dc, fSmall
     PN_Hidden top, view, above, below
-    y = view + PN_Px(1)
-    Say dc, "Enter: go    Esc: close", PN_Px(PAD + INSIDE), y, w, Soft(), False
+    y = view + PN_Px(1): s = ""
+    Say dc, LastLine(), PN_Px(PAD + INSIDE), y, w, Soft(), False
     If above > 0 Then s = ChrW(&H25B2) & " " & above & "   "
     If below > 0 Then s = s & ChrW(&H25BC) & " " & below & " more"
     If Len(s) > 0 Then Say dc, s, 0, y, w - PN_Px(PAD + INSIDE), Dark(), True
@@ -279,6 +310,10 @@ Private Function Soft() As Long
 End Function
 Private Function Faint() As Long               ' for what the formula did not use
     Faint = RGB(116, 119, 125)
+End Function
+
+Private Function Red() As Long                 ' for errors
+    Red = RGB(163, 45, 45)
 End Function
 
 Private Function BoxLeft(ByVal level As Long) As Long

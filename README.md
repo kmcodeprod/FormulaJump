@@ -18,12 +18,13 @@ It uses two cells: `G30` and `B13` on the Mortgage sheet. Excel can be set to fo
 
 ## What FormulaJump does
 
-Double-click a cell with a formula:
+Double-click a cell with a formula, or select it and press **Ctrl+Shift+J**:
 
 - **One link:** you go straight there.
 - **Several links:** a list shows each one with its current value. Move through it with the mouse or arrow keys, then click, press Enter or press its number.
 - **What each link is for:** every function has its own box, and each link shows its argument name, such as `lookup_value` or `sum_range`. A function inside another one sits in a box inside a box, so you can see where each one ends.
 - **See what you're picking:** the matching part of the formula lights up in orange in Excel's formula bar, and so does the cell if it's on the same sheet.
+- **What each cell holds:** a symbol shows whether the cell has a formula (ƒx), a typed value (#) or an error (!), so you can see which link causes an error and where the trail ends. Ranges and closed workbooks have no symbol.
 - **Output:** for VLOOKUP, HLOOKUP, LOOKUP, XLOOKUP, INDEX, OFFSET and INDIRECT, an **Output** line gives the cell the function picked. That cell isn't written in the formula.
 - **Rows added:** for SUMIF, SUMIFS, COUNTIF, COUNTIFS, AVERAGEIF, AVERAGEIFS, MAXIFS and MINIFS, a line gives the cells that matched, and going to it selects just those cells.
 - **Which branch was used:** for IF, IFS, CHOOSE, SWITCH, IFERROR and IFNA, the parts that weren't used are grey.
@@ -85,10 +86,11 @@ To switch it off without removing it, click **FormulaJump is on** on the Formula
 
 ## It doesn't slow Excel down
 
-FormulaJump does nothing until you double-click a cell. It has no background work and never recalculates your workbook. A test compares Excel with the add-in on and off, covering large recalculations and macros that change thousands of cells.
+FormulaJump does nothing until you double-click a cell or press its shortcut. It has no background work and never recalculates your workbook. A test compares Excel with the add-in on and off, covering large recalculations and macros that change thousands of cells.
 
 ## Known limits
 
+- If another add-in also uses Ctrl+Shift+J, only one of them gets it.
 - Double-clicking a formula that has links no longer edits the cell. Press **F2** to edit.
 - The exact cell of a lookup isn't listed when its source workbook is closed, or when the lookup uses a custom function or a name made by LET.
 - In a formula with many slow functions, only the output cells and matching rows found in the first quarter of a second are listed.

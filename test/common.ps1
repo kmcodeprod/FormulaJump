@@ -35,6 +35,9 @@ public static class N {
  public static void Move(IntPtr h,int x,int y){ PostMessage(h,0x200,IntPtr.Zero,At(h,x,y)); }
  public static void Click(IntPtr h,int x,int y){ var l=At(h,x,y); PostMessage(h,0x200,IntPtr.Zero,l); PostMessage(h,0x201,(IntPtr)1,l); PostMessage(h,0x202,IntPtr.Zero,l); }
  public static void Key(IntPtr h,int k){ PostMessage(h,0x100,(IntPtr)k,(IntPtr)1); PostMessage(h,0x101,(IntPtr)k,(IntPtr)unchecked((int)0xC0000001)); }
+ [DllImport("user32.dll")] static extern void keybd_event(byte k, byte s, int f, IntPtr e);
+ // Really presses Ctrl+Shift+key, but only while this window is in front, so it can't reach another program.
+ public static bool Shortcut(IntPtr h,byte k){ if(GetForegroundWindow()!=h) return false; foreach(byte b in new byte[]{0x11,0x10,k}) keybd_event(b,0,0,IntPtr.Zero); foreach(byte b in new byte[]{k,0x10,0x11}) keybd_event(b,0,2,IntPtr.Zero); return true; }
  public static R Rect(IntPtr h){ R r; GetWindowRect(h,out r); return r; }
  [DllImport("user32.dll")] static extern bool PrintWindow(IntPtr h, IntPtr dc, int flags);
  public static Bitmap Own(IntPtr h){ R r=Rect(h); var b=new Bitmap(Math.Max(1,r.Rt-r.L),Math.Max(1,r.B-r.T)); using(var g=Graphics.FromImage(b)){ var dc=g.GetHdc(); PrintWindow(h,dc,2); g.ReleaseHdc(dc); } return b; }
