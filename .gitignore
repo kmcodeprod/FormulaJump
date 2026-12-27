@@ -1,0 +1,6 @@
+test/files/
+test/uifiles/
+test/*.png
+test/pid.txt
+FormulaJump.xlam
+~$*

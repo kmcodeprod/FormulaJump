@@ -1,0 +1,7 @@
+Private Sub Workbook_Open()
+    FJ_Start
+End Sub
+
+Private Sub Workbook_BeforeClose(Cancel As Boolean)
+    FJ_Stop
+End Sub
