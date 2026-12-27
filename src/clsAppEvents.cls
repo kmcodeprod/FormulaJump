@@ -14,3 +14,28 @@ Private Sub App_SheetBeforeDoubleClick(ByVal Sh As Object, ByVal Target As Range
     If Cancel Then Exit Sub                ' the workbook already handles this double-click
     If FJ_HandleDoubleClick(Target.Cells(1, 1)) Then Cancel = True
 End Sub
+
+' The Return button belongs to the cell just jumped to, so it goes when the user moves on.
+Private Sub App_SheetSelectionChange(ByVal Sh As Object, ByVal Target As Range)
+    FJ_HideReturn
+End Sub
+
+Private Sub App_SheetActivate(ByVal Sh As Object)
+    FJ_HideReturn
+End Sub
+
+Private Sub App_SheetChange(ByVal Sh As Object, ByVal Target As Range)
+    FJ_HideReturn
+End Sub
+
+Private Sub App_WindowDeactivate(ByVal Wb As Workbook, ByVal Wn As Window)
+    FJ_HideReturn
+End Sub
+
+Private Sub App_WindowResize(ByVal Wb As Workbook, ByVal Wn As Window)
+    FJ_HideReturn
+End Sub
+
+Private Sub App_WorkbookBeforeClose(ByVal Wb As Workbook, Cancel As Boolean)
+    FJ_HideReturn
+End Sub

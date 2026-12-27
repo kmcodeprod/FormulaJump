@@ -1,0 +1,77 @@
+Option Explicit
+' The Return button under the cell just jumped to. It floats over Excel and is not part of the sheet.
+
+Private Declare PtrSafe Function FindWindowW Lib "user32" (ByVal cls As LongPtr, ByVal title As LongPtr) As LongPtr
+#If Win64 Then
+Private Declare PtrSafe Function GetWindowLongPtr Lib "user32" Alias "GetWindowLongPtrA" (ByVal hwnd As LongPtr, ByVal i As Long) As LongPtr
+Private Declare PtrSafe Function SetWindowLongPtr Lib "user32" Alias "SetWindowLongPtrA" (ByVal hwnd As LongPtr, ByVal i As Long, ByVal v As LongPtr) As LongPtr
+#Else
+Private Declare PtrSafe Function GetWindowLongPtr Lib "user32" Alias "GetWindowLongA" (ByVal hwnd As LongPtr, ByVal i As Long) As LongPtr
+Private Declare PtrSafe Function SetWindowLongPtr Lib "user32" Alias "SetWindowLongA" (ByVal hwnd As LongPtr, ByVal i As Long, ByVal v As LongPtr) As LongPtr
+#End If
+Private Declare PtrSafe Function SetWindowPos Lib "user32" (ByVal hwnd As LongPtr, ByVal after As LongPtr, ByVal X As Long, ByVal Y As Long, ByVal w As Long, ByVal h As Long, ByVal flags As Long) As Long
+Private Declare PtrSafe Function GetClientRect Lib "user32" (ByVal hwnd As LongPtr, r As RECT) As Long
+Private Declare PtrSafe Function SetForegroundWindow Lib "user32" (ByVal hwnd As LongPtr) As Long
+
+Private WithEvents mGo As MSForms.Label
+Private WithEvents mClose As MSForms.Label
+
+Public Sub Offer(ByVal text As String, ByVal landed As Range)
+    Dim hwnd As LongPtr, r As RECT, area As RECT, k As Double, w As Single, h As Single
+    Dim X As Long, yTop As Long, yBottom As Long, wp As Long, hp As Long, vis As Range, pn As Pane, last As Range
+
+    Set mGo = Me.Controls.Add("Forms.Label.1")
+    With mGo
+        .Font.Name = "Segoe UI": .Font.Size = 10: .WordWrap = False
+        .Caption = "  " & ChrW(&H21A9) & "  " & text & "  "
+        .AutoSize = True: .AutoSize = False
+        .BackStyle = 1: .BackColor = OV_Yellow()
+        .ControlTipText = "Go back to where you were (Ctrl+Shift+Backspace)"
+        w = .Width + 4
+        .Move 0, 2, w, 16
+    End With
+    Set mClose = Me.Controls.Add("Forms.Label.1")
+    With mClose
+        .Font.Name = "Segoe UI": .Font.Size = 10: .TextAlign = 2
+        .Caption = ChrW(&HD7)
+        .BackStyle = 1: .BackColor = OV_Yellow()
+        .ControlTipText = "Hide this button"
+        .Move w, 2, 16, 16
+    End With
+    w = w + 16: h = 20
+    Me.BackColor = OV_Yellow()
+
+    ' Under the last visible row of what was jumped to.
+    Set pn = ActiveWindow.ActivePane
+    Set vis = Application.Intersect(landed.Areas(1), pn.VisibleRange)
+    If vis Is Nothing Then Set vis = ActiveCell
+    X = pn.PointsToScreenPixelsX(vis.Left)
+    yTop = pn.PointsToScreenPixelsY(vis.Top)
+    yBottom = pn.PointsToScreenPixelsY(vis.Top + vis.Height)
+
+    Me.Caption = "FormulaJump return"
+    Me.StartUpPosition = 0
+    Me.Left = -9000: Me.Top = 0
+    Me.Width = w + 20: Me.Height = h + 40
+    Me.Show vbModeless
+    hwnd = FindWindowW(StrPtr("ThunderDFrame"), StrPtr(Me.Caption))
+    GetClientRect hwnd, r
+    k = r.Right / Me.InsideWidth
+    SetWindowLongPtr hwnd, -16, GetWindowLongPtr(hwnd, -16) And Not &HC80000
+    SetWindowLongPtr hwnd, -20, (GetWindowLongPtr(hwnd, -20) And Not 1) Or &H8000000     ' does not take the focus
+    wp = CLng(w * k): hp = CLng(h * k)
+    area = OV_WorkArea(X, yBottom)
+    If X + wp > area.Right Then X = area.Right - wp
+    If X < area.Left Then X = area.Left
+    If yBottom + hp + 2 > area.Bottom Then yBottom = yTop - hp - 4
+    SetWindowPos hwnd, 0, X, yBottom + 2, wp, hp, &H20 Or &H10
+    SetForegroundWindow Application.hwnd              ' typing goes to Excel, not the button
+End Sub
+
+Private Sub mGo_MouseUp(ByVal Button As Integer, ByVal Shift As Integer, ByVal X As Single, ByVal Y As Single)
+    If Button = 1 Then FJ_Back
+End Sub
+
+Private Sub mClose_MouseUp(ByVal Button As Integer, ByVal Shift As Integer, ByVal X As Single, ByVal Y As Single)
+    If Button = 1 Then FJ_HideReturn
+End Sub

@@ -1,0 +1,215 @@
+Option Explicit
+' The list of links under the double-clicked cell.
+
+Private Type POINTAPI
+    X As Long
+    Y As Long
+End Type
+Private Declare PtrSafe Function FindWindowW Lib "user32" (ByVal cls As LongPtr, ByVal title As LongPtr) As LongPtr
+#If Win64 Then
+Private Declare PtrSafe Function GetWindowLongPtr Lib "user32" Alias "GetWindowLongPtrA" (ByVal hwnd As LongPtr, ByVal i As Long) As LongPtr
+Private Declare PtrSafe Function SetWindowLongPtr Lib "user32" Alias "SetWindowLongPtrA" (ByVal hwnd As LongPtr, ByVal i As Long, ByVal v As LongPtr) As LongPtr
+#Else
+Private Declare PtrSafe Function GetWindowLongPtr Lib "user32" Alias "GetWindowLongA" (ByVal hwnd As LongPtr, ByVal i As Long) As LongPtr
+Private Declare PtrSafe Function SetWindowLongPtr Lib "user32" Alias "SetWindowLongA" (ByVal hwnd As LongPtr, ByVal i As Long, ByVal v As LongPtr) As LongPtr
+#End If
+Private Declare PtrSafe Function SetWindowPos Lib "user32" (ByVal hwnd As LongPtr, ByVal after As LongPtr, ByVal X As Long, ByVal Y As Long, ByVal w As Long, ByVal h As Long, ByVal flags As Long) As Long
+Private Declare PtrSafe Function GetWindowRect Lib "user32" (ByVal hwnd As LongPtr, r As RECT) As Long
+Private Declare PtrSafe Function GetClientRect Lib "user32" (ByVal hwnd As LongPtr, r As RECT) As Long
+Private Declare PtrSafe Function GetCursorPos Lib "user32" (p As POINTAPI) As Long
+Private Declare PtrSafe Function GetForegroundWindow Lib "user32" () As LongPtr
+Private Declare PtrSafe Function GetAsyncKeyState Lib "user32" (ByVal vKey As Long) As Integer
+Private Declare PtrSafe Sub Sleep Lib "kernel32" (ByVal ms As Long)
+
+Private Const ROW_H As Single = 16
+Private Const EDGE As Single = 3
+
+Private mRows As Collection
+Private mLinks As Long          ' links in the list
+Private mTotal As Long          ' links, plus Back when offered
+Private mSel As Long
+Private mResult As Long
+Private mDone As Boolean
+Private mHwnd As LongPtr
+Private mWidth As Single
+Private mHeight As Single
+Private mX As Long
+Private mYTop As Long
+Private mYBottom As Long
+Private mLastX As Single
+Private mLastY As Single
+Private mLastRow As Long
+
+' Returns the link number, -1 for Back, 0 when dismissed.
+Public Function Ask(ByRef labels() As String, ByVal more As Long, ByVal hasBack As Boolean, _
+                    ByVal X As Long, ByVal yTop As Long, ByVal yBottom As Long) As Long
+    Dim i As Long, y As Single, probe As MSForms.Label
+    Set mRows = New Collection
+    mLinks = UBound(labels)
+    mX = X: mYTop = yTop: mYBottom = yBottom
+
+    Set probe = NewLabel("")
+    probe.WordWrap = False
+    mWidth = 170
+    For i = 1 To mLinks
+        probe.AutoSize = False: probe.Width = 2000
+        probe.Caption = RowText(i, labels(i)): probe.AutoSize = True
+        If probe.Width + 16 > mWidth Then mWidth = probe.Width + 16
+    Next i
+    probe.Visible = False
+    If mWidth > 620 Then mWidth = 620
+
+    y = EDGE
+    For i = 1 To mLinks
+        AddRow i, RowText(i, labels(i)), y
+        y = y + ROW_H
+    Next i
+    If more > 0 Then
+        PlaceNote "      ... and " & more & " more", y
+        y = y + ROW_H
+    End If
+    mTotal = mLinks
+    If hasBack Then
+        With NewLabel("")
+            .Move 0, y + 1, mWidth, 0.75
+            .BackColor = RGB(210, 210, 210): .BackStyle = 1
+        End With
+        y = y + 3
+        mTotal = mLinks + 1
+        AddRow mTotal, " B    Back", y
+        y = y + ROW_H
+    End If
+    PlaceNote " Enter: go    Esc: close", y + 1
+    mHeight = y + ROW_H + EDGE
+
+    Me.Caption = "FormulaJump picker"
+    Me.StartUpPosition = 0
+    Me.Left = -9000: Me.Top = 0
+    Me.Width = mWidth + 20: Me.Height = mHeight + 40
+    Me.Show vbModal
+    Ask = mResult
+End Function
+
+Private Function RowText(ByVal i As Long, ByVal s As String) As String
+    RowText = IIf(i <= 9, " " & i & "    ", "      ") & s
+End Function
+
+Private Function NewLabel(ByVal s As String) As MSForms.Label
+    Set NewLabel = Me.Controls.Add("Forms.Label.1")
+    With NewLabel
+        .Font.Name = "Segoe UI": .Font.Size = 10
+        .Caption = s
+        .WordWrap = False
+        .BackStyle = 0
+    End With
+End Function
+
+Private Sub AddRow(ByVal i As Long, ByVal s As String, ByVal y As Single)
+    Dim r As clsRow
+    Set r = New clsRow
+    Set r.Lbl = NewLabel(s)
+    r.Lbl.Move 1, y, mWidth - 2, ROW_H
+    r.Lbl.BackStyle = 1: r.Lbl.BackColor = vbWhite
+    r.Index = i
+    Set r.Owner = Me
+    mRows.Add r
+End Sub
+
+Private Sub PlaceNote(ByVal s As String, ByVal y As Single)
+    With NewLabel(s)
+        .Move 1, y, mWidth - 2, ROW_H
+        .Font.Size = 8: .ForeColor = RGB(110, 110, 110)
+    End With
+End Sub
+
+Private Sub UserForm_Activate()
+    Dim r As RECT, area As RECT, scaleX As Double, w As Long, h As Long, X As Long, Y As Long
+    Dim p As POINTAPI, wasFront As Boolean, wasDown As Boolean, down As Boolean
+
+    ' Turn the dialog into a plain list under the cell.
+    mHwnd = FindWindowW(StrPtr("ThunderDFrame"), StrPtr(Me.Caption))
+    GetClientRect mHwnd, r
+    scaleX = r.Right / Me.InsideWidth
+    SetWindowLongPtr mHwnd, -16, GetWindowLongPtr(mHwnd, -16) And Not &HC80000
+    SetWindowLongPtr mHwnd, -20, GetWindowLongPtr(mHwnd, -20) And Not 1
+    w = CLng(mWidth * scaleX): h = CLng(mHeight * scaleX)
+    area = OV_WorkArea(mX, mYBottom)
+    X = mX: Y = mYBottom + 1
+    If X + w > area.Right Then X = area.Right - w
+    If X < area.Left Then X = area.Left
+    If Y + h > area.Bottom Then Y = mYTop - h - 1
+    If Y < area.Top Then Y = area.Top
+
+    SelectRow 1
+    SetWindowPos mHwnd, 0, X, Y, w, h, &H20           ' above the highlights
+
+    wasDown = True
+    Do Until mDone
+        DoEvents
+        Sleep 10
+        down = ((GetAsyncKeyState(1) Or GetAsyncKeyState(2)) And &H8000) <> 0
+        If down And Not wasDown Then                  ' a click outside closes the list
+            GetCursorPos p
+            GetWindowRect mHwnd, r
+            If p.X < r.Left Or p.X >= r.Right Or p.Y < r.Top Or p.Y >= r.Bottom Then mDone = True
+        End If
+        wasDown = down
+        If GetForegroundWindow() = mHwnd Then
+            wasFront = True
+        ElseIf wasFront Then
+            mDone = True                              ' switched to another program
+        End If
+    Loop
+    ReleaseRows
+    Me.Hide
+End Sub
+
+Private Sub ReleaseRows()
+    Dim r As clsRow
+    For Each r In mRows
+        Set r.Owner = Nothing
+        Set r.Lbl = Nothing
+    Next r
+    Set mRows = New Collection
+End Sub
+
+Private Sub SelectRow(ByVal i As Long)
+    If i < 1 Or i > mTotal Or i = mSel Then Exit Sub
+    If mSel > 0 Then mRows(mSel).Lbl.BackColor = vbWhite
+    mSel = i
+    mRows(i).Lbl.BackColor = OV_Yellow()
+    FJ_Preview IIf(i <= mLinks, i, 0)
+    If mHwnd <> 0 Then SetWindowPos mHwnd, 0, 0, 0, 0, 0, 1 Or 2 Or &H10
+End Sub
+
+' Windows repeats this message while the mouse is still, so only a real move counts.
+Public Sub RowHover(ByVal i As Long, ByVal X As Single, ByVal Y As Single)
+    If i = mLastRow And X = mLastX And Y = mLastY Then Exit Sub
+    mLastRow = i: mLastX = X: mLastY = Y
+    If Not mDone Then SelectRow i
+End Sub
+
+Public Sub RowChosen(ByVal i As Long)
+    If mDone Then Exit Sub
+    mResult = IIf(i <= mLinks, i, -1)
+    mDone = True
+End Sub
+
+Private Sub UserForm_KeyDown(ByVal KeyCode As MSForms.ReturnInteger, ByVal Shift As Integer)
+    If mDone Then Exit Sub
+    Select Case KeyCode
+        Case vbKeyEscape: mDone = True
+        Case vbKeyReturn: RowChosen mSel
+        Case vbKeyDown, vbKeyTab: SelectRow IIf(mSel >= mTotal, 1, mSel + 1)
+        Case vbKeyUp: SelectRow IIf(mSel <= 1, mTotal, mSel - 1)
+        Case vbKeyHome: SelectRow 1
+        Case vbKeyEnd: SelectRow mTotal
+        Case vbKey1 To vbKey9: If KeyCode - vbKey0 <= mLinks Then RowChosen KeyCode - vbKey0
+        Case vbKeyNumpad1 To vbKeyNumpad9: If KeyCode - vbKeyNumpad0 <= mLinks Then RowChosen KeyCode - vbKeyNumpad0
+        Case vbKeyB, vbKeyBack: If mTotal > mLinks Then RowChosen mTotal
+    End Select
+End Sub
+
+Private Sub UserForm_QueryClose(Cancel As Integer, CloseMode As Integer)
+    If CloseMode = 0 Then Cancel = True: mDone = True
+End Sub

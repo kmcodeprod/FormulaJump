@@ -1,14 +1,10 @@
 Attribute VB_Name = "modFormulaJump"
 Option Explicit
 ' FormulaJump: double-click a formula cell and choose which linked cell to go to.
+' VIEW-ONLY: nothing in this project may change a workbook. See CLAUDE.md, rule 1.
 
-#If VBA7 Then
 Private Declare PtrSafe Function GetAsyncKeyState Lib "user32" (ByVal vKey As Long) As Integer
-#Else
-Private Declare Function GetAsyncKeyState Lib "user32" (ByVal vKey As Long) As Integer
-#End If
 
-Private Const BAR_NAME As String = "FormulaJumpMenu"
 Private Const APP_TITLE As String = "FormulaJump"
 Private Const MAX_ITEMS As Long = 30
 Private Const MAX_HISTORY As Long = 50
@@ -20,12 +16,15 @@ Private Type TLink
     FilePath As String
     SheetName As String
     RefText As String      ' cell address or defined name in the closed workbook
+    Pos As String          ' where it appears in the formula: "start,length;start,length"
 End Type
 
 Private mLinks() As TLink
 Private mCount As Long
-Private mHistory As Collection
+Private mFormula As String
+Private mHistory As Collection     ' each item: from book, sheet, address, to book, sheet, address
 Private mEvents As clsAppEvents
+Private mReturnShown As Boolean
 
 ' ---------- start / stop ----------
 
@@ -33,65 +32,53 @@ Public Sub FJ_Start()
     Set mEvents = New clsAppEvents
     Set mEvents.App = Application
     If mHistory Is Nothing Then Set mHistory = New Collection
-    Application.OnKey "^+{BACKSPACE}", MacroRef("FJ_Back")
+    OV_Sweep
+    Application.OnKey "^+{BACKSPACE}", "'" & Replace(ThisWorkbook.Name, "'", "''") & "'!FJ_Back"
 End Sub
 
 Public Sub FJ_Stop()
     On Error Resume Next
     Set mEvents = Nothing
+    FJ_HideReturn
+    OV_Close
     Application.OnKey "^+{BACKSPACE}"
-    Application.CommandBars(BAR_NAME).Delete
 End Sub
-
-Private Function MacroRef(ByVal macro As String) As String
-    MacroRef = "'" & Replace(ThisWorkbook.Name, "'", "''") & "'!" & macro
-End Function
 
 ' ---------- called on double-click ----------
 
 ' Returns True when the double-click was handled here.
 Public Function FJ_HandleDoubleClick(ByVal cell As Range) As Boolean
+    Dim choice As Long
     On Error GoTo Fail
     If Not cell.HasFormula Then Exit Function
     CollectLinks cell
     If mCount = 0 Then Exit Function
     FJ_HandleDoubleClick = True
+    FJ_HideReturn
     If mCount = 1 Then
-        GoToLink 1
+        choice = 1
     Else
-        ShowMenu cell
+        choice = AskWhichLink(cell)
     End If
+    If choice > 0 Then GoToLink choice
+    If choice = -1 Then FJ_Back
     Exit Function
 Fail:
+    OV_Close
     MsgBox "Could not read the links in this formula." & vbLf & Err.Description, vbExclamation, APP_TITLE
 End Function
 
-Private Sub ShowMenu(ByVal cell As Range)
-    Dim bar As CommandBar, btn As CommandBarButton, i As Long, x As Long, y As Long, t As Single
+' Shows the list under the cell. Returns the link number, -1 for Back, 0 for nothing.
+Private Function AskWhichLink(ByVal cell As Range) As Long
+    Dim labels() As String, n As Long, i As Long, x As Long, yTop As Long, yBottom As Long, t As Single
+    Dim f As frmPicker, problem As String
 
-    On Error Resume Next
-    Application.CommandBars(BAR_NAME).Delete
-    On Error GoTo 0
-
-    Set bar = Application.CommandBars.Add(Name:=BAR_NAME, Position:=msoBarPopup, Temporary:=True)
-    For i = 1 To mCount
-        If i > MAX_ITEMS Then Exit For
-        Set btn = bar.Controls.Add(Type:=msoControlButton, Temporary:=True)
-        btn.Caption = IIf(i <= 9, "&" & i & "   ", i & "   ") & Replace(mLinks(i).Label, "&", "&&")
-        btn.Parameter = CStr(i)
-        btn.OnAction = MacroRef("FJ_MenuClick")
+    n = mCount
+    If n > MAX_ITEMS Then n = MAX_ITEMS
+    ReDim labels(1 To n)
+    For i = 1 To n
+        labels(i) = mLinks(i).Label
     Next i
-    If mCount > MAX_ITEMS Then
-        Set btn = bar.Controls.Add(Type:=msoControlButton, Temporary:=True)
-        btn.Caption = "... and " & (mCount - MAX_ITEMS) & " more"
-        btn.Enabled = False
-    End If
-    If mHistory.Count > 0 Then
-        Set btn = bar.Controls.Add(Type:=msoControlButton, Temporary:=True)
-        btn.Caption = "&Back   (Ctrl+Shift+Backspace)"
-        btn.BeginGroup = True
-        btn.OnAction = MacroRef("FJ_Back")
-    End If
 
     ' Let the double-click finish, so releasing the button cannot pick an item.
     t = Timer
@@ -100,25 +87,46 @@ Private Sub ShowMenu(ByVal cell As Range)
         If Abs(Timer - t) > 1 Then Exit Do
     Loop
 
-    On Error GoTo AtCursor
-    x = ActiveWindow.ActivePane.PointsToScreenPixelsX(cell.Left)
-    y = ActiveWindow.ActivePane.PointsToScreenPixelsY(cell.Top + cell.MergeArea.Height)
-    bar.ShowPopup x, y
-    Exit Sub
-AtCursor:
-    bar.ShowPopup
-End Sub
+    With ActiveWindow.ActivePane
+        x = .PointsToScreenPixelsX(cell.Left)
+        yTop = .PointsToScreenPixelsY(cell.Top)
+        yBottom = .PointsToScreenPixelsY(cell.Top + cell.MergeArea.Height)
+    End With
 
-Public Sub FJ_MenuClick()
-    GoToLink CLng(Application.CommandBars.ActionControl.Parameter)
+    On Error GoTo Failed
+    Set f = New frmPicker
+    AskWhichLink = f.Ask(labels, mCount - n, mHistory.Count > 0, x, yTop, yBottom)
+    OV_Close
+    Unload f
+    Exit Function
+Failed:
+    problem = Err.Description
+    OV_Close
+    If Not f Is Nothing Then Unload f
+    MsgBox "The list could not be shown." & vbLf & problem, vbExclamation, APP_TITLE
+End Function
+
+' Called while the user moves through the list.
+Public Sub FJ_Preview(ByVal i As Long)
+    On Error Resume Next
+    If i >= 1 And i <= mCount Then
+        OV_ShowFormula mFormula, mLinks(i).Pos
+        OV_ClearCells
+        If Not mLinks(i).Target Is Nothing Then
+            If mLinks(i).Target.Worksheet Is ActiveSheet Then OV_ShowCells mLinks(i).Target
+        End If
+    Else
+        OV_ShowFormula mFormula, ""
+        OV_ClearCells
+    End If
 End Sub
 
 ' ---------- navigation ----------
 
 Private Sub GoToLink(ByVal i As Long)
-    Dim rng As Range, origin As Variant
+    Dim rng As Range, book0 As String, sheet0 As String, addr0 As String
     On Error GoTo Fail
-    origin = Array(ActiveWorkbook.Name, ActiveSheet.Name, ActiveCell.Address)
+    book0 = ActiveWorkbook.Name: sheet0 = ActiveSheet.Name: addr0 = ActiveCell.Address
     If mLinks(i).IsClosed Then
         Set rng = OpenSource(mLinks(i))
     Else
@@ -126,8 +134,9 @@ Private Sub GoToLink(ByVal i As Long)
     End If
     If rng Is Nothing Then Exit Sub
     If JumpTo(rng) Then
-        mHistory.Add origin
+        mHistory.Add Array(book0, sheet0, addr0, rng.Worksheet.Parent.Name, rng.Worksheet.Name, rng.Address)
         If mHistory.Count > MAX_HISTORY Then mHistory.Remove 1
+        ShowReturn rng
     End If
     Exit Sub
 Fail:
@@ -136,23 +145,25 @@ End Sub
 
 Private Function JumpTo(ByVal rng As Range) As Boolean
     If rng.Worksheet.Visible <> xlSheetVisible Then
-        If MsgBox("The sheet '" & rng.Worksheet.Name & "' is hidden. Unhide it?", _
-                  vbQuestion + vbYesNo, APP_TITLE) <> vbYes Then Exit Function
-        rng.Worksheet.Visible = xlSheetVisible
+        MsgBox "This link goes to '" & rng.Worksheet.Name & "'!" & rng.Address(False, False) & _
+               ", but that sheet is hidden." & vbLf & vbLf & _
+               "FormulaJump never changes your workbook, so it won't unhide it. " & _
+               "To see it, right-click a sheet tab and choose Unhide.", vbInformation, APP_TITLE
+        Exit Function
     End If
     Application.Goto rng
     JumpTo = True
 End Function
 
 Private Function OpenSource(ByRef lk As TLink) As Range
-    Dim wb As Workbook, fileName As String
+    Dim wb As Workbook, fileName As String, security As Long
     fileName = Mid$(lk.FilePath, InStrRev(Replace(lk.FilePath, "/", "\"), "\") + 1)
 
     On Error Resume Next
     Set wb = Workbooks(fileName)
     On Error GoTo 0
     If Not wb Is Nothing Then
-        If StrComp(wb.FullName, lk.FilePath, vbTextCompare) <> 0 Then
+        If Not SamePath(wb.FullName, lk.FilePath) Then
             MsgBox "A different file called " & fileName & " is already open. Close it first." & vbLf & vbLf & _
                    "The formula needs:" & vbLf & lk.FilePath, vbExclamation, APP_TITLE
             Exit Function
@@ -165,7 +176,13 @@ Private Function OpenSource(ByRef lk As TLink) As Range
                 Exit Function
             End If
         End If
-        Set wb = Workbooks.Open(Filename:=lk.FilePath, UpdateLinks:=0, ReadOnly:=True)
+        ' Follow the user's own macro setting, as if they had opened the file by hand.
+        security = Application.AutomationSecurity
+        Application.AutomationSecurity = 2        ' msoAutomationSecurityByUI
+        On Error GoTo Restore
+        Set wb = Workbooks.Open(Filename:=lk.FilePath, UpdateLinks:=0, ReadOnly:=True, AddToMru:=False)
+        On Error GoTo 0
+        Application.AutomationSecurity = security
     End If
 
     If Len(lk.SheetName) > 0 Then
@@ -173,35 +190,94 @@ Private Function OpenSource(ByRef lk As TLink) As Range
     Else
         Set OpenSource = wb.Names(lk.RefText).RefersToRange
     End If
+    Exit Function
+Restore:
+    Application.AutomationSecurity = security
+    Err.Raise Err.Number, , Err.Description
+End Function
+
+' OneDrive and SharePoint files can have a web address while the formula has a folder path.
+Private Function SamePath(ByVal a As String, ByVal b As String) As Boolean
+    Dim pa() As String, pb() As String, n As Long
+    a = LCase$(Replace(Replace(a, "\", "/"), "%20", " "))
+    b = LCase$(Replace(Replace(b, "\", "/"), "%20", " "))
+    If a = b Then SamePath = True: Exit Function
+    If (InStr(a, "://") > 0) = (InStr(b, "://") > 0) Then Exit Function
+    pa = Split(a, "/"): pb = Split(b, "/")
+    If UBound(pa) < 1 Or UBound(pb) < 1 Then Exit Function
+    SamePath = (pa(UBound(pa)) = pb(UBound(pb))) And (pa(UBound(pa) - 1) = pb(UBound(pb) - 1))
 End Function
 
 Public Sub FJ_Back()
-    Dim h As Variant
+    Dim h As Variant, prev As Variant, target As Range
     On Error GoTo Fail
+    FJ_HideReturn
     If mHistory Is Nothing Then Exit Sub
     If mHistory.Count = 0 Then Exit Sub
     h = mHistory(mHistory.Count)
     mHistory.Remove mHistory.Count
-    Application.Goto Workbooks(h(0)).Worksheets(h(1)).Range(h(2))
+    Set target = Workbooks(h(0)).Worksheets(h(1)).Range(h(2))
+    Application.Goto target
+    ' Still part-way through a chain of jumps? Offer the next step back.
+    If mHistory.Count > 0 Then
+        prev = mHistory(mHistory.Count)
+        If prev(3) = h(0) And prev(4) = h(1) Then
+            If Not Application.Intersect(target, target.Worksheet.Range(prev(5))) Is Nothing Then ShowReturn target
+        End If
+    End If
     Exit Sub
 Fail:
     MsgBox "Could not go back. The workbook or sheet may have been closed or renamed.", vbExclamation, APP_TITLE
 End Sub
 
-' ---------- reading the formula ----------
+' ---------- the Return button ----------
+
+Private Sub ShowReturn(ByVal landed As Range)
+    Dim h As Variant, place As String
+    On Error GoTo Fail
+    h = mHistory(mHistory.Count)
+    place = Replace(h(2), "$", "")
+    If h(0) <> landed.Worksheet.Parent.Name Then
+        place = "[" & h(0) & "]" & h(1) & "!" & place
+    ElseIf h(1) <> landed.Worksheet.Name Then
+        place = h(1) & "!" & place
+    End If
+    frmReturn.Offer "Return to " & place, landed
+    mReturnShown = True
+    Exit Sub
+Fail:
+    FJ_HideReturn           ' the button is a convenience: the shortcut still works
+End Sub
+
+Public Sub FJ_HideReturn()
+    If Not mReturnShown Then Exit Sub
+    mReturnShown = False
+    On Error Resume Next
+    Unload frmReturn
+End Sub
+
+' ---------- finding the links in a formula ----------
 
 Private Sub CollectLinks(ByVal cell As Range)
-    Dim f As String, tok As Variant, seen As Object, lk As TLink
+    Dim tok As Variant, seen As Object, lk As TLink, found As Boolean
     mCount = 0
     ReDim mLinks(1 To 1)
     Set seen = CreateObject("Scripting.Dictionary")
     seen.CompareMode = vbTextCompare
-    f = FormulaText(cell)
-    For Each tok In ExtractRefs(f)
-        If ResolveLink(CStr(tok), cell, lk) Then
-            If Not seen.Exists(lk.Label) Then
-                seen.Add lk.Label, True
+    mFormula = FormulaText(cell)
+    For Each tok In ExtractRefs(mFormula)
+        If tok(3) Then
+            found = ResolveLookup(CStr(tok(0)), cell, lk)
+        Else
+            found = ResolveLink(CStr(tok(0)), cell, lk)
+        End If
+        If found Then
+            lk.Pos = tok(1) & "," & tok(2)
+            If seen.Exists(lk.Label) Then
+                mLinks(seen(lk.Label)).Pos = mLinks(seen(lk.Label)).Pos & ";" & lk.Pos
+            Else
                 mCount = mCount + 1
+                seen.Add lk.Label, mCount
                 ReDim Preserve mLinks(1 To mCount)
                 mLinks(mCount) = lk
             End If
@@ -219,13 +295,13 @@ End Function
 
 Private Function ResolveLink(ByVal tok As String, ByVal cell As Range, ByRef lk As TLink) As Boolean
     Dim blank As TLink, p As Long, prefix As String, ref As String, b1 As Long, b2 As Long
-    Dim rng As Range, evalText As String, addr As String, is3D As Boolean, plain As String
+    Dim rng As Range, addr As String, is3D As Boolean, plain As String
     lk = blank
+
     If Left$(tok, 1) = "[" And BangPos(tok) = 0 Then     ' [@Amt] inside a table
         If cell.ListObject Is Nothing Then Exit Function
         tok = cell.ListObject.Name & tok
     End If
-    evalText = tok
 
     p = BangPos(tok)
     If p > 0 Then
@@ -254,26 +330,13 @@ Private Function ResolveLink(ByVal tok As String, ByVal cell As Range, ByRef lk 
             Exit Function
         End If
 
-        ' Jan:Mar!B5 covers several sheets: go to the first one.
-        If InStr(prefix, ":") > 0 Then
+        If InStr(prefix, ":") > 0 Then           ' Jan:Mar!B5 covers several sheets
             is3D = True
             prefix = Left$(prefix, InStr(prefix, ":") - 1)
-            evalText = "'" & Replace(prefix, "'", "''") & "'!" & ref
         End If
     End If
 
-    If InStr(1, tok, "[#This Row]", vbTextCompare) > 0 Or InStr(tok, "[@") > 0 Then
-        ' Table1[[#This Row],[Col]] -> the column, limited to this cell's row
-        evalText = Replace(tok, "[#This Row],", "", 1, -1, vbTextCompare)
-        evalText = Replace(evalText, "[[#This Row]]", "", 1, -1, vbTextCompare)
-        evalText = Replace(evalText, "[#This Row]", "", 1, -1, vbTextCompare)
-        evalText = Replace(Replace(evalText, "[@]", ""), "[@", "[")
-        If InStr(evalText, ":") = 0 Then evalText = Replace(Replace(evalText, "[[", "["), "]]", "]")
-        Set rng = TryRange(cell.Worksheet, evalText)
-        If Not rng Is Nothing Then Set rng = Application.Intersect(rng, cell.EntireRow)
-    Else
-        Set rng = TryRange(cell.Worksheet, evalText)
-    End If
+    Set rng = RangeOf(tok, cell)
     If rng Is Nothing Then Exit Function      ' LET variables, constants, broken names
 
     Set lk.Target = rng
@@ -290,9 +353,37 @@ Private Function ResolveLink(ByVal tok As String, ByVal cell As Range, ByRef lk 
     ResolveLink = True
 End Function
 
-Private Function TryRange(ByVal ws As Worksheet, ByVal txt As String) As Range
-    On Error Resume Next
-    Set TryRange = ws.Evaluate(txt)
+' The cells behind one reference in the formula, or Nothing.
+Private Function RangeOf(ByVal tok As String, ByVal cell As Range) As Range
+    Dim p As Long, prefix As String, rng As Range, evalText As String
+    If Left$(tok, 1) = "[" And BangPos(tok) = 0 Then
+        If cell.ListObject Is Nothing Then Exit Function
+        tok = cell.ListObject.Name & tok
+    End If
+    evalText = tok
+
+    p = BangPos(tok)
+    If p > 0 Then
+        prefix = Left$(tok, p - 1)
+        If Left$(prefix, 1) = "'" Then prefix = Replace(Mid$(prefix, 2, Len(prefix) - 2), "''", "'")
+        If InStr(prefix, "\") > 0 Or InStr(prefix, "/") > 0 Then Exit Function      ' closed workbook
+        If InStr(prefix, ":") > 0 Then           ' several sheets: use the first one
+            evalText = "'" & Replace(Left$(prefix, InStr(prefix, ":") - 1), "'", "''") & "'!" & Mid$(tok, p + 1)
+        End If
+    End If
+
+    If InStr(1, tok, "[#This Row]", vbTextCompare) > 0 Or InStr(tok, "[@") > 0 Then
+        ' Table1[[#This Row],[Col]] -> the column, limited to this cell's row
+        evalText = Replace(tok, "[#This Row],", "", 1, -1, vbTextCompare)
+        evalText = Replace(evalText, "[[#This Row]]", "", 1, -1, vbTextCompare)
+        evalText = Replace(evalText, "[#This Row]", "", 1, -1, vbTextCompare)
+        evalText = Replace(Replace(evalText, "[@]", ""), "[@", "[")
+        If InStr(evalText, ":") = 0 Then evalText = Replace(Replace(evalText, "[[", "["), "]]", "]")
+        Set rng = TryRange(cell.Worksheet, evalText)
+        If Not rng Is Nothing Then Set RangeOf = Application.Intersect(rng, cell.EntireRow)
+    Else
+        Set RangeOf = TryRange(cell.Worksheet, evalText)
+    End If
 End Function
 
 Private Function ShortAddress(ByVal rng As Range, ByVal origin As Range) As String
@@ -310,15 +401,259 @@ Private Function ValueText(ByVal rng As Range) As String
         ValueText = "   (" & Format$(rng.CountLarge, "#,##0") & " cells)"
         Exit Function
     End If
-    If IsEmpty(rng.Value) Then
+    If IsEmpty(rng.Value2) Then
         s = "(empty)"
     Else
         s = Trim$(rng.Text)
         If Left$(s, 2) = "##" Or Len(s) = 0 Then s = CStr(rng.Value2)   ' column too narrow
     End If
+    s = Replace(Replace(s, vbCr, " "), vbLf, " ")
     If Len(s) > 40 Then s = Left$(s, 40) & "..."
     ValueText = "   =   " & s
 End Function
+
+' ---------- lookups: the exact cell they return ----------
+
+Private Function ResolveLookup(ByVal callText As String, ByVal cell As Range, ByRef lk As TLink) As Boolean
+    Dim blank As TLink, fn As String, t As String, rng As Range, args As Collection
+    lk = blank
+    fn = UCase$(BareName(Left$(callText, InStr(callText, "(") - 1)))
+    If Not SafeToEvaluate(callText, cell.Worksheet) Then Exit Function
+
+    ' Evaluate does not know which cell it is working for, so fill that in.
+    t = Replace(callText, "COLUMN()", CStr(cell.Column), 1, -1, vbTextCompare)
+    t = Replace(t, "ROW()", CStr(cell.Row), 1, -1, vbTextCompare)
+    If InStr(t, "@") > 0 Or InStr(1, t, "[#This Row]", vbTextCompare) > 0 Then t = FillInRowRefs(t, cell)
+
+    On Error GoTo NotFound
+    Select Case fn
+        Case "INDEX", "OFFSET", "INDIRECT", "XLOOKUP"      ' these return a cell by themselves
+            Set rng = TryRange(cell.Worksheet, t)
+            If rng Is Nothing Then Set rng = StepByStep(cell.Worksheet, fn, SplitArgs(t))
+        Case "VLOOKUP", "HLOOKUP"
+            Set args = SplitArgs(t)
+            If args.Count >= 3 Then Set rng = TableLookup(cell.Worksheet, args, fn = "VLOOKUP")
+        Case "LOOKUP"
+            Set args = SplitArgs(t)
+            If args.Count >= 2 Then Set rng = VectorLookup(cell.Worksheet, args)
+    End Select
+    If rng Is Nothing Then Exit Function
+
+    Set lk.Target = rng
+    lk.Label = fn & " result  >  " & ShortAddress(rng, cell) & ValueText(rng)
+    ResolveLookup = True
+NotFound:
+End Function
+
+Private Function TableLookup(ByVal ws As Worksheet, ByVal args As Collection, ByVal byRow As Boolean) As Range
+    Dim tbl As Range, what As Variant, idx As Variant, hit As Variant, mode As Variant, matchType As Long
+    Set tbl = TryRange(ws, args(2))
+    If tbl Is Nothing Then Exit Function
+    what = ScalarOf(ws, args(1))
+    idx = ScalarOf(ws, args(3))
+    If IsError(what) Or IsError(idx) Or IsEmpty(idx) Then Exit Function
+    If Not IsNumeric(idx) Then Exit Function
+    matchType = 1
+    If args.Count >= 4 Then
+        If Len(args(4)) = 0 Then
+            matchType = 0                                  ' VLOOKUP(a,b,c,) means exact
+        Else
+            mode = ScalarOf(ws, args(4))
+            If IsError(mode) Then Exit Function
+            If Not CBool(mode) Then matchType = 0
+        End If
+    End If
+    If IsEmpty(what) Then what = 0
+    idx = Int(idx)
+    If byRow Then
+        hit = Application.Match(what, tbl.Columns(1), matchType)
+        If IsError(hit) Or idx < 1 Or idx > tbl.Columns.Count Then Exit Function
+        Set TableLookup = tbl.Cells(hit, idx)
+    Else
+        hit = Application.Match(what, tbl.Rows(1), matchType)
+        If IsError(hit) Or idx < 1 Or idx > tbl.Rows.Count Then Exit Function
+        Set TableLookup = tbl.Cells(idx, hit)
+    End If
+End Function
+
+Private Function VectorLookup(ByVal ws As Worksheet, ByVal args As Collection) As Range
+    Dim look As Range, res As Range, what As Variant, hit As Variant
+    Set look = TryRange(ws, args(2))
+    If look Is Nothing Then Exit Function
+    If look.Columns.Count > 1 And look.Rows.Count > 1 Then Exit Function
+    Set res = look
+    If args.Count >= 3 Then Set res = TryRange(ws, args(3))
+    If res Is Nothing Then Exit Function
+    what = ScalarOf(ws, args(1))
+    If IsError(what) Then Exit Function
+    hit = Application.Match(what, look, 1)
+    If Not IsError(hit) Then Set VectorLookup = res.Cells(hit)
+End Function
+
+' One value, or an error when the argument is missing or gives several values.
+Private Function ScalarOf(ByVal ws As Worksheet, ByVal txt As String) As Variant
+    Dim r As Range, v As Variant, item As Variant, n As Long
+    Set r = TryRange(ws, txt)
+    If Not r Is Nothing Then
+        If r.CountLarge = 1 Then ScalarOf = r.Value2 Else ScalarOf = CVErr(xlErrValue)
+        Exit Function
+    End If
+    v = ws.Evaluate(txt)
+    If IsArray(v) Then                       ' arithmetic often gives a list of one value
+        For Each item In v
+            n = n + 1
+            ScalarOf = item
+        Next item
+        If n <> 1 Then ScalarOf = CVErr(xlErrValue)
+    Else
+        ScalarOf = v
+    End If
+End Function
+
+' Evaluate gives no cell when an argument holds arithmetic, such as OFFSET(A1,B1+1,0).
+' Work out the arguments first, then find the cell.
+Private Function StepByStep(ByVal ws As Worksheet, ByVal fn As String, ByVal args As Collection) As Range
+    Dim base As Range, v(1 To 5) As Variant, i As Long, t As String, a As Variant
+    If args.Count = 0 Then Exit Function
+    Select Case fn
+        Case "INDIRECT"
+            a = ScalarOf(ws, args(1))
+            If args.Count = 1 And VarType(a) = vbString Then Set StepByStep = TryRange(ws, a)
+        Case "XLOOKUP"
+            a = ScalarOf(ws, args(1))
+            If IsError(a) Or IsEmpty(a) Then Exit Function
+            If VarType(a) = vbString Then
+                t = "XLOOKUP(""" & Replace(a, """", """""") & """"
+            Else
+                t = "XLOOKUP(" & Trim$(Str$(CDbl(a)))
+            End If
+            For i = 2 To args.Count
+                t = t & "," & args(i)
+            Next i
+            Set StepByStep = TryRange(ws, t & ")")
+        Case "INDEX", "OFFSET"
+            Set base = TryRange(ws, args(1))
+            If base Is Nothing Or args.Count > 5 Then Exit Function
+            For i = 2 To args.Count
+                If Len(args(i)) > 0 Then
+                    v(i) = ScalarOf(ws, args(i))
+                    If IsError(v(i)) Then Exit Function
+                    If Not IsNumeric(v(i)) Then Exit Function
+                End If
+            Next i
+            If fn = "OFFSET" Then
+                Set base = base.Offset(Fix(v(2)), Fix(v(3)))
+                If Fix(v(4)) > 0 Then Set base = base.Resize(Fix(v(4)))
+                If Fix(v(5)) > 0 Then Set base = base.Resize(, Fix(v(5)))
+                If v(4) < 0 Or v(5) < 0 Then Exit Function
+                Set StepByStep = base
+            ElseIf args.Count <= 3 And base.Areas.Count = 1 Then
+                If args.Count = 2 And base.Rows.Count = 1 Then v(3) = v(2): v(2) = 1
+                If args.Count = 2 And base.Columns.Count = 1 Then v(3) = 1
+                If Fix(v(2)) < 0 Or Fix(v(3)) < 0 Or Fix(v(2)) > base.Rows.Count Or Fix(v(3)) > base.Columns.Count Then Exit Function
+                If Fix(v(2)) > 0 Then Set base = base.Rows(Fix(v(2)))
+                If Fix(v(3)) > 0 Then Set base = base.Columns(Fix(v(3)))
+                Set StepByStep = base.Worksheet.Range(base.Address)
+            End If
+    End Select
+End Function
+
+' Replaces [@Col] style references by the address they mean for this cell.
+Private Function FillInRowRefs(ByVal t As String, ByVal cell As Range) As String
+    Dim toks As Collection, i As Long, tok As Variant, r As Range
+    Set toks = ExtractRefs("=" & t)
+    For i = toks.Count To 1 Step -1
+        tok = toks(i)
+        If Not tok(3) Then
+            If InStr(tok(0), "@") > 0 Or InStr(1, tok(0), "[#This Row]", vbTextCompare) > 0 Then
+                Set r = RangeOf(CStr(tok(0)), cell)
+                If Not r Is Nothing Then
+                    t = Left$(t, tok(1) - 2) & r.Address(External:=True) & Mid$(t, tok(1) - 1 + tok(2))
+                End If
+            End If
+        End If
+    Next i
+    FillInRowRefs = t
+End Function
+
+' ---------- only harmless formulas may be evaluated ----------
+
+Private Function SAFE_FUNCTIONS() As String
+    SAFE_FUNCTIONS = "|INDEX|MATCH|XMATCH|XLOOKUP|VLOOKUP|HLOOKUP|LOOKUP|OFFSET|INDIRECT|ADDRESS|CHOOSE|ROW|ROWS|COLUMN|COLUMNS|" & _
+        "IF|IFS|IFERROR|IFNA|SWITCH|AND|OR|NOT|XOR|TRUE|FALSE|ISBLANK|ISERROR|ISNA|ISNUMBER|ISTEXT|N|T|" & _
+        "SUM|SUMIF|SUMIFS|SUMPRODUCT|COUNT|COUNTA|COUNTBLANK|COUNTIF|COUNTIFS|AVERAGE|AVERAGEIF|AVERAGEIFS|" & _
+        "MIN|MAX|MINIFS|MAXIFS|LARGE|SMALL|MEDIAN|SUBTOTAL|AGGREGATE|ABS|INT|MOD|ROUND|ROUNDUP|ROUNDDOWN|CEILING|FLOOR|TRUNC|SIGN|" & _
+        "TEXT|VALUE|LEFT|RIGHT|MID|LEN|TRIM|UPPER|LOWER|PROPER|FIND|SEARCH|SUBSTITUTE|REPLACE|REPT|CONCAT|CONCATENATE|TEXTJOIN|EXACT|" & _
+        "DATE|DATEVALUE|YEAR|MONTH|DAY|WEEKDAY|WEEKNUM|EOMONTH|EDATE|TODAY|NOW|FILTER|SORT|SORTBY|UNIQUE|SEQUENCE|"
+End Function
+
+Private Function SafeToEvaluate(ByVal t As String, ByVal ws As Worksheet) As Boolean
+    Dim tok As Variant
+    If InStr(t, ":\") > 0 Or InStr(t, "\\") > 0 Or InStr(t, "://") > 0 Then Exit Function    ' closed source
+    If Not OnlySafeCalls(t) Then Exit Function
+    For Each tok In ExtractRefs("=" & t)
+        If Not tok(3) Then
+            If Not NameIsSafe(CStr(tok(0)), ws) Then Exit Function
+        End If
+    Next tok
+    SafeToEvaluate = True
+End Function
+
+' True when every function in the text is on the list above. Custom functions are not.
+Private Function OnlySafeCalls(ByVal t As String) As Boolean
+    Dim i As Long, s As Long, c As String, w As String
+    i = 1
+    Do While i <= Len(t)
+        c = Mid$(t, i, 1)
+        If c = """" Then
+            i = SkipQuoted(t, i, """")
+        ElseIf c = "'" Then
+            i = SkipQuoted(t, i, "'")
+        ElseIf c = "[" Then
+            i = SkipBrackets(t, i)
+        ElseIf IsWordChar(c) Then
+            s = i
+            i = SkipWord(t, i)
+            If Mid$(t, i, 1) = "(" Then
+                If s > 1 Then If Mid$(t, s - 1, 1) = "!" Then Exit Function
+                w = UCase$(BareName(Mid$(t, s, i - s)))
+                If InStr(SAFE_FUNCTIONS(), "|" & w & "|") = 0 Then Exit Function
+            End If
+        Else
+            i = i + 1
+        End If
+    Loop
+    OnlySafeCalls = True
+End Function
+
+' A defined name can hide a formula: check that one too.
+Private Function NameIsSafe(ByVal tok As String, ByVal ws As Worksheet) As Boolean
+    Dim nm As Name, bare As String, def As String
+    bare = Mid$(tok, InStrRev(tok, "!") + 1)
+    On Error Resume Next
+    Set nm = ws.Names(bare)
+    If nm Is Nothing Then Set nm = ws.Parent.Names(bare)
+    If nm Is Nothing Then
+        NameIsSafe = True
+    Else
+        def = nm.RefersTo
+        NameIsSafe = (InStr(def, "(") = 0)
+        If Not NameIsSafe Then NameIsSafe = OnlySafeCalls(def) And InStr(def, ":\") = 0 And InStr(def, "://") = 0
+    End If
+End Function
+
+Private Function TryRange(ByVal ws As Worksheet, ByVal txt As String) As Range
+    If Len(txt) = 0 Or Len(txt) > 255 Then Exit Function
+    If Not SafeToEvaluate(txt, ws) Then Exit Function
+    On Error Resume Next
+    Set TryRange = ws.Evaluate(txt)
+End Function
+
+Private Function BareName(ByVal fn As String) As String
+    BareName = Replace(Replace(fn, "_xlfn.", "", 1, -1, vbTextCompare), "_xlws.", "", 1, -1, vbTextCompare)
+End Function
+
+' ---------- reading the formula text ----------
 
 Private Function BangPos(ByVal tok As String) As Long
     Dim i As Long
@@ -332,9 +667,10 @@ Private Function BangPos(ByVal tok As String) As Long
     End If
 End Function
 
-' Splits a formula into the references and names it uses, in order.
+' Splits a formula into the references, names and lookup calls it uses, in order.
+' Each item: text, start position, length, True for a lookup call.
 Private Function ExtractRefs(ByVal f As String) As Collection
-    Dim out As New Collection, i As Long, n As Long, c As String, s As Long, j As Long, w As String
+    Dim out As New Collection, i As Long, n As Long, c As String, s As Long, j As Long
     n = Len(f)
     i = 2
     Do While i <= n
@@ -352,7 +688,7 @@ Private Function ExtractRefs(ByVal f As String) As Collection
         ElseIf c = "[" Then
             s = i
             i = SkipBrackets(f, i)
-            If Not IsWordChar(Mid$(f, i, 1)) Then out.Add Mid$(f, s, i - s)    ' [@Amt] inside a table
+            If Not IsWordChar(Mid$(f, i, 1)) Then AddToken out, f, s, i, False    ' [@Amt] inside a table
             i = SkipWord(f, i)
             If Mid$(f, i, 1) = ":" Then i = SkipWord(f, i + 1)
             If Mid$(f, i, 1) = "!" Then i = ReadRef(f, s, i + 1, out)
@@ -379,6 +715,10 @@ NextToken:
     Set ExtractRefs = out
 End Function
 
+Private Sub AddToken(ByVal out As Collection, ByVal f As String, ByVal s As Long, ByVal e As Long, ByVal isCall As Boolean)
+    out.Add Array(Mid$(f, s, e - s), s, e - s, isCall)
+End Sub
+
 ' Reads the part after any sheet prefix, starting at p. The token starts at s.
 Private Function ReadRef(ByVal f As String, ByVal s As Long, ByVal p As Long, ByVal out As Collection) As Long
     Dim i As Long, j As Long, w As String
@@ -388,6 +728,11 @@ Private Function ReadRef(ByVal f As String, ByVal s As Long, ByVal p As Long, By
     w = Mid$(f, p, i - p)
     Select Case Mid$(f, i, 1)
         Case "("                                ' a function, not a reference
+            If s = p Then
+                If InStr("|INDEX|OFFSET|INDIRECT|XLOOKUP|VLOOKUP|HLOOKUP|LOOKUP|", "|" & UCase$(BareName(w)) & "|") > 0 Then
+                    AddToken out, f, s, SkipParens(f, i), True
+                End If
+            End If
             ReadRef = i + 1
             Exit Function
         Case "["                                ' table reference
@@ -397,8 +742,48 @@ Private Function ReadRef(ByVal f As String, ByVal s As Long, ByVal p As Long, By
             If j > i + 1 And Mid$(f, j, 1) <> "(" And Mid$(f, j, 1) <> "!" Then i = j
     End Select
     If Mid$(f, i, 1) = "#" Then i = i + 1       ' spill range A1#
-    If s < p Or Not IsConstant(Mid$(f, s, i - s)) Then out.Add Mid$(f, s, i - s)
+    If s < p Or Not IsConstant(Mid$(f, s, i - s)) Then AddToken out, f, s, i, False
     ReadRef = i
+End Function
+
+' The arguments of FN(a,b,c), split at the top-level commas.
+Private Function SplitArgs(ByVal t As String) As Collection
+    Dim out As New Collection, i As Long, s As Long, c As String, last As Long
+    i = InStr(t, "(") + 1
+    s = i
+    last = SkipParens(t, i - 1) - 1
+    Do While i <= last
+        c = Mid$(t, i, 1)
+        If i = last Or c = "," Then
+            out.Add Trim$(Mid$(t, s, i - s))
+            i = i + 1
+            s = i
+        Else
+            i = SkipAny(t, i)
+        End If
+    Loop
+    Set SplitArgs = out
+End Function
+
+Private Function SkipAny(ByVal f As String, ByVal i As Long) As Long
+    Select Case Mid$(f, i, 1)
+        Case """": SkipAny = SkipQuoted(f, i, """")
+        Case "'": SkipAny = SkipQuoted(f, i, "'")
+        Case "{": SkipAny = SkipArray(f, i)
+        Case "[": SkipAny = SkipBrackets(f, i)
+        Case "(": SkipAny = SkipParens(f, i)
+        Case Else: SkipAny = i + 1
+    End Select
+End Function
+
+' i is on "("; returns the position after the matching ")".
+Private Function SkipParens(ByVal f As String, ByVal i As Long) As Long
+    i = i + 1
+    Do While i <= Len(f)
+        If Mid$(f, i, 1) = ")" Then Exit Do
+        i = SkipAny(f, i)
+    Loop
+    SkipParens = i + 1
 End Function
 
 Private Function IsConstant(ByVal w As String) As Boolean
@@ -479,13 +864,27 @@ Private Function SkipError(ByVal f As String, ByVal i As Long) As Long
     SkipError = i + 1
 End Function
 
-' ---------- used by the automated test ----------
+' ---------- used by the automated tests ----------
 
 Public Function FJ_Test_List(ByVal cell As Range) As String
     Dim i As Long
     CollectLinks cell
     For i = 1 To mCount
         FJ_Test_List = FJ_Test_List & IIf(i > 1, " | ", "") & mLinks(i).Label
+    Next i
+End Function
+
+' The parts of the formula that would be highlighted for each link.
+Public Function FJ_Test_Parts(ByVal cell As Range) As String
+    Dim i As Long, p As Variant, q() As String, s As String
+    CollectLinks cell
+    For i = 1 To mCount
+        s = ""
+        For Each p In Split(mLinks(i).Pos, ";")
+            q = Split(p, ",")
+            s = s & IIf(Len(s) > 0, " + ", "") & Mid$(mFormula, CLng(q(0)), CLng(q(1)))
+        Next p
+        FJ_Test_Parts = FJ_Test_Parts & IIf(i > 1, " | ", "") & s
     Next i
 End Function
 
@@ -498,4 +897,8 @@ End Function
 
 Public Function FJ_Test_Where() As String
     FJ_Test_Where = "[" & ActiveWorkbook.Name & "]" & ActiveSheet.Name & "!" & Selection.Address(False, False)
+End Function
+
+Public Function FJ_Test_SamePath(ByVal a As String, ByVal b As String) As Boolean
+    FJ_Test_SamePath = SamePath(a, b)
 End Function

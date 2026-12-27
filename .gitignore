@@ -4,3 +4,5 @@ test/*.png
 test/pid.txt
 FormulaJump.xlam
 ~$*
+FormulaJump Test*/
+Test workbook*/

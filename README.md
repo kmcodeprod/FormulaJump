@@ -4,7 +4,7 @@
 
 FormulaJump is a free add-in for Excel on Windows. It is an early version, so please [report anything that goes wrong](https://github.com/kmcodeprod/FormulaJump/issues).
 
-![Menu listing G30, Mortgage!B13 and Back](docs/menu.png)
+![The list under a formula cell, with C4 highlighted in the sheet and in the formula](docs/menu.png)
 
 ## The problem
 
@@ -21,8 +21,12 @@ It uses two cells: `G30` and `B13` on the Mortgage sheet. Excel can be set to fo
 Double-click a cell with a formula:
 
 - **One link:** you go straight there.
-- **Several links:** a menu lists each one with its current value. Click one, or press its number.
-- **Going back:** press **Ctrl+Shift+Backspace**, or choose **Back** in the menu.
+- **Several links:** a list shows each one with its current value. Move through it with the mouse or arrow keys, then click, press Enter or press its number.
+- **See what you're picking:** as you move through the list, the matching part of the formula lights up in yellow, and so does the cell if it's on the same sheet.
+- **Lookups:** for VLOOKUP, HLOOKUP, LOOKUP, XLOOKUP, INDEX, OFFSET and INDIRECT, the list also gives the exact cell the lookup returns.
+- **Going back:** click the **Return** button under the cell you landed on, or press **Ctrl+Shift+Backspace**.
+
+![Return button under the cell](docs/return.png)
 
 It works with:
 
@@ -30,8 +34,13 @@ It works with:
 - other workbooks, including closed ones, which open read-only at the right cell
 - named ranges, tables and spill ranges
 
-FormulaJump doesn't change your formulas, and your workbooks stay normal `.xlsx` files.
+## It never changes your workbook
 
+FormulaJump only shows and jumps. It never edits values, formulas, formatting or sheets, and never saves a file. The yellow highlights and the Return button are drawn on top of Excel, not in your sheet. If a link goes to a hidden sheet, it tells you and leaves the sheet hidden.
+
+An automatic test checks this by comparing every part of a workbook file before and after using the add-in.
+
+When you open a linked workbook, Excel itself may refresh the linked numbers to that file's current values, just as it does when you open the file yourself.
 ## Install
 
 You need desktop Excel for Windows. It has been tested on 64-bit Microsoft 365.
@@ -57,18 +66,16 @@ On a work computer, your IT team may need to allow add-ins.
 ## Known limits
 
 - Double-clicking a formula that has links no longer edits the cell. Press **F2** to edit.
-- For VLOOKUP, INDEX, OFFSET and similar, the menu lists the cells written in the formula, not the cell the lookup returns.
+- The exact cell of a lookup isn't listed when its source workbook is closed, or when the lookup uses a custom function.
+- The Return button goes away when you select another cell, and doesn't follow the cell when you scroll. **Ctrl+Shift+Backspace** still works.
 - Links to files on SharePoint or OneDrive haven't been tested yet.
-- Excel may clear its Undo history when FormulaJump opens a workbook or unhides a sheet. This hasn't been tested yet.
-- Opening a source workbook can update linked numbers to that file's current values, as usual in Excel.
+- Excel may clear its Undo history when a linked workbook is opened. Jumping within open workbooks keeps it.
 - It doesn't work in Excel for the web, and hasn't been tested on a Mac.
 
 ## Planned
 
-- Go to the exact cell a lookup returns
 - Test links to SharePoint and OneDrive files
 - Test on more versions of Excel
-
 ## Privacy
 
 FormulaJump collects no data and has no online service. It opens another workbook only when you choose a link to it.
@@ -77,7 +84,7 @@ FormulaJump collects no data and has no online service. It opens another workboo
 
 Found a bug or have an idea? [Open an issue](https://github.com/kmcodeprod/FormulaJump/issues). Please don't attach confidential workbooks. A made-up formula that shows the problem is enough.
 
-To change the code, fork this repository and open a pull request. The code is in `src`. `build.ps1` builds the add-in, `test/test.ps1` runs the checks and `test/ui.ps1` tests a real double-click. Building needs **Trust access to the VBA project object model** turned on in Excel's Trust Center. Turn it off again when you're done.
+To change the code, fork this repository and open a pull request. The code is in `src`. `build.ps1` builds the add-in, `test/viewonly.ps1` proves nothing in a workbook changes, `test/test.ps1` checks how formulas are read, and `test/ui.ps1` tests real double-clicks. Changes that let the add-in edit a workbook won't be accepted. Building needs **Trust access to the VBA project object model** turned on in Excel's Trust Center. Turn it off again when you're done.
 
 ## Licence
 
