@@ -18,6 +18,10 @@ try {
   [N]::Screen([IntPtr]$xl.Hwnd,"$files\tab-off.png",330)
   Click-It 'FormulaJump is off'; Check 'click turns it on again' (FJ 'FJ_Test_Choices') 'On=True Highlight=True Reopen=True listening=True'
   Click-It 'Highlight each link'; Click-It 'Show the list again after Return'; Check 'both options can be unticked' (FJ 'FJ_Test_Choices') 'On=True Highlight=False Reopen=False listening=True'
+  # Windows accessibility does not report a ribbon label, so the version line itself is checked by eye in tab-on.png.
+  Check 'the About group is there, with a version like 1.2.3' "$((Find 'About').Current.Name) $((FJ 'FJ_Test_Version') -match '^\d+\.\d+\.\d+$')" 'About True'
+  Click-It 'Check for updates'; Check 'the button asks for the download page (a test opens no browser)' (FJ 'FJ_Test_Opened') 'https://github.com/kmcodeprod/FormulaJump/releases/latest'
+  [N]::Screen([IntPtr]$xl.Hwnd,"$files\tab-about.png",330)
   Check 'workbook not changed by any of it' "$($a.Range('A1').Formula2) $($a.UsedRange.Address($false,$false))" '=B1+C1 A1'
   Check 'no message boxes' ((Read-Guard $guard) -join '; ') ''
 } catch { $script:fail++; "ERROR: $($_.Exception.Message) at line $($_.InvocationInfo.ScriptLineNumber)"; Read-Guard $guard } finally { $quiet=[N]::IdleSeconds(); $ran=((Get-Date)-$started).TotalSeconds; if($quiet -lt $ran){ "NOTE  the mouse or keyboard was really used {0:n0} s before the end of this {1:n0} s test, which can disturb it" -f $quiet,$ran }; Close-TestExcel }

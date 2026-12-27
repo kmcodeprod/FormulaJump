@@ -31,7 +31,7 @@ try {
   $a.Range('H40').Formula = "='[Source Book.xlsx]Rates 2026'!B13*1"
   $g.Range('G2').Formula = '=[@Amt]*Model!G30'
   $m.SaveAs("$tmp\Model.xlsx", 51)
-  $add = $xl.Workbooks.Open("$root\FormulaJump.xlam")
+  $add = $xl.Workbooks.Open("$root\FormulaJump.xlam"); [void]$xl.Run("'FormulaJump.xlam'!FJ_Test_Defaults")   # standard choices, whatever the user chose on the tab
   function L($r) { $xl.Run("'FormulaJump.xlam'!FJ_Test_List", $r) }
   function G($r,$i) { $m.Activate(); $r.Worksheet.Activate(); $xl.Run("'FormulaJump.xlam'!FJ_Test_Go", $r, $i) }
   $v = $a.Range('G30').Text

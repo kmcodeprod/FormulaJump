@@ -4,8 +4,11 @@ Option Explicit
 ' VIEW-ONLY: nothing in this project may change a workbook. See CLAUDE.md, rule 1.
 
 Private Declare PtrSafe Function GetAsyncKeyState Lib "user32" (ByVal vKey As Long) As Integer
+Private Declare PtrSafe Function ShellExecuteW Lib "shell32" (ByVal hwnd As LongPtr, ByVal verb As LongPtr, ByVal file As LongPtr, ByVal params As LongPtr, ByVal folder As LongPtr, ByVal show As Long) As LongPtr
 
 Private Const APP_TITLE As String = "FormulaJump"
+Private Const FJ_VERSION As String = "0.3.0"    ' shown on the tab; set it to the release being built
+Private Const UPDATE_PAGE As String = "https://github.com/kmcodeprod/FormulaJump/releases/latest"
 Private Const MAX_HISTORY As Long = 50
 Private Const LOOKUP_SECONDS As Single = 0.25   ' stop looking for exact lookup cells after this long
 
@@ -36,6 +39,7 @@ Private mRibbon As Object
 Private mOn As Boolean, mHighlight As Boolean, mReopen As Boolean     ' the choices on the FormulaJump tab
 Private mLoaded As Boolean
 Private mTesting As Boolean                                          ' tests must not change the user's choices
+Private mOpened As String                                            ' the page a test asked for, which is not opened
 
 ' ---------- start / stop ----------
 
@@ -83,7 +87,13 @@ End Sub
 
 Public Sub FJ_GetLabel(ByVal control As Object, ByRef value As Variant)
     LoadChoices
-    value = "FormulaJump is " & IIf(mOn, "on", "off")
+    If control.ID = "fjVersion" Then value = "Version " & FJ_VERSION Else value = "FormulaJump is " & IIf(mOn, "on", "off")
+End Sub
+
+' Opens the download page in the user's browser. FormulaJump itself never goes online, and nothing is sent from Excel.
+Public Sub FJ_CheckUpdates(ByVal control As Object)
+    If mTesting Then mOpened = UPDATE_PAGE: Exit Sub
+    ShellExecuteW 0, StrPtr("open"), StrPtr(UPDATE_PAGE), 0, 0, 1
 End Sub
 
 Public Sub FJ_SetPressed(ByVal control As Object, ByVal pressed As Boolean)
@@ -1232,6 +1242,14 @@ Public Function FJ_Test_ShowTab() As Boolean
     If mRibbon Is Nothing Then Exit Function          ' Excel has not drawn it yet
     mRibbon.ActivateTab "fjTab"
     FJ_Test_ShowTab = True
+End Function
+
+Public Function FJ_Test_Opened() As String
+    FJ_Test_Opened = mOpened
+End Function
+
+Public Function FJ_Test_Version() As String
+    FJ_Test_Version = FJ_VERSION
 End Function
 
 Public Function FJ_Test_Choices() As String

@@ -64,6 +64,8 @@ You need desktop Excel for Windows. It has been tested on 64-bit Microsoft 365.
 
 Excel opens every file in its startup folder when it starts, and it trusts that folder, so there is nothing to unblock or tick. On a work computer, your IT team may need to allow add-ins.
 
+**To check for updates:** click **Check for updates** on the FormulaJump tab. It opens the download page in your browser. If the latest version there is newer than the one shown on the tab, download it.
+
 **To update:** close Excel, then replace the file with the new one.
 
 **If you installed an earlier version through File > Options > Add-ins:** untick **FormulaJump** there, close Excel and delete `FormulaJump.xlam` from `%APPDATA%\Microsoft\AddIns` before you follow the steps above. Excel can't open two copies at once.
@@ -100,7 +102,7 @@ FormulaJump does nothing until you double-click a cell. It has no background wor
 
 ## Privacy
 
-FormulaJump collects no data and has no online service. It opens another workbook only when you choose a link to it.
+FormulaJump collects no data and has no online service. It opens another workbook only when you choose a link to it. **Check for updates** only opens a web page in your browser; FormulaJump itself never goes online.
 
 ## Suggest a change
 

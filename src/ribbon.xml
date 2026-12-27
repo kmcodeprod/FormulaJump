@@ -10,6 +10,10 @@
           <checkBox id="fjHighlight" label="Highlight each link" getPressed="FJ_GetPressed" onAction="FJ_SetPressed" screentip="Highlight each link" supertip="Shows the link in orange in the formula bar and in the sheet as you move through the list. Nothing in the workbook changes."/>
           <checkBox id="fjReopen" label="Show the list again after Return" getPressed="FJ_GetPressed" onAction="FJ_SetPressed" screentip="Show the list again after Return" supertip="Go through several links without double-clicking each time."/>
         </group>
+        <group id="fjAbout" label="About">
+          <labelControl id="fjVersion" getLabel="FJ_GetLabel"/>
+          <button id="fjUpdate" label="Check for updates" imageMso="Refresh" onAction="FJ_CheckUpdates" screentip="Check for updates" supertip="Opens the FormulaJump download page in your browser, so you can compare the latest version with the one shown here. FormulaJump itself never goes online."/>
+        </group>
       </tab>
     </tabs>
   </ribbon>
