@@ -1,5 +1,6 @@
 # RULE 3: Excel must not get slower because of FormulaJump. Do not raise a limit to make a change pass.
 # Run it by itself: other work on the PC would distort the timings.
+param([double]$ScreenLeft=60)   # where Excel opens, in points; a negative number is a screen on the left
 . "$PSScriptRoot\common.ps1"
 [void][N]::SetProcessDpiAwarenessContext([IntPtr](-4))
 Add-Type @"
@@ -75,7 +76,7 @@ try {
   $a.Range('A7').Formula2 = '=IF(SUMPRODUCT((E1:E200000>5)*F1:F200000)>10,SUMIF(H1:H50000,">9000",E1:E50000),VLOOKUP(5,E:F,2,FALSE))'
   $heavy = '=0'; for ($i = 1; $i -le 40; $i++) { $heavy += "+INDEX(F1:F200000,SUMPRODUCT((E1:E200000=$(100000+$i))*(F1:F200000>$i)*ROW(E1:E200000)))" }; $a.Range('A5').Formula2 = $heavy
   $calm = 0; for ($i = 0; $i -lt 60 -and $calm -lt 5; $i++) { Start-Sleep -Milliseconds 200; try { if ($xl.Ready -eq $true) { $calm++ } else { $calm = 0 } } catch { $calm = 0 } }   # Excel turns requests away while it works on that one
-  $xl.Visible = $true; $xl.WindowState = -4143; $xl.Width = 760; $xl.Height = 430; [void][N]::SetForegroundWindow([IntPtr]$xl.Hwnd); Start-Sleep -Milliseconds 500
+  $xl.Visible = $true; $xl.WindowState = -4143; $xl.Left = $ScreenLeft; $xl.Width = 760; $xl.Height = 430; [void][N]::SetForegroundWindow([IntPtr]$xl.Hwnd); Start-Sleep -Milliseconds 500
 
   Limit 'opening the add-in' (V 'OpenTime' $xlam) 500 'ms'
   [void](FJ 'FJ_Test_Defaults')

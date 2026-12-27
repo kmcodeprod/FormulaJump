@@ -35,6 +35,10 @@ Double-click a cell with a formula, or select it and press **Ctrl+Shift+J**:
 
 ### A longer formula
 
+This is the list for a formula that subtracts one SUMIFS times a VLOOKUP from another SUMIFS:
+
+![Three boxes with their results and the signs between them. The line at the bottom shows $3,200 - 10 x $180 = $1,400.](docs/sum.png)
+
 This one has an XLOOKUP inside a SUMIFS inside an IF. The list shows which rows the SUMIFS added up, which cell the XLOOKUP picked, and which part of the IF wasn't used.
 
 ![A list with a box for each function. Rows added selects the three rows the SUMIFS used, and Return goes back to the list.](docs/advanced.gif)

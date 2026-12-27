@@ -1,4 +1,5 @@
 # On-screen test of moving between links: Return, the list opening again, Back, frozen rows, and the FormulaJump tab's choices.
+param([double]$ScreenLeft=60)   # where Excel opens, in points; a negative number is a screen on the left
 . "$PSScriptRoot\common.ps1"
 [void][N]::SetProcessDpiAwarenessContext([IntPtr](-4))
 if(-not (Wait-ForPause)){ 'NOT RUN: someone is using this PC. Try again when it is free.'; exit 2 }
@@ -9,7 +10,7 @@ try {
   $a.Range('D4').Formula2='5'; $a.Range('D5').Formula2='East'; $a.Range('D6').Formula2='=D4+D7'; $a.Range('D7').Formula2='3'; $a.Range('A9').Formula2='Header'
   $a.Range('D24').Formula2='=SUMIFS(Sales!E5:E16,Sales!B5:B16,D5)+D4'; $a.Range('D27').Formula2='=D4*D6'; $a.Range('D29').Formula2='=D7'; $a.Range('D22').Formula2='=SUMIF(Sales!H5:H16,"yes",Sales!E5:E16)'
   for($i=5;$i -le 16;$i++){ $s.Range("B$i").Formula2='East'; $s.Range("E$i").Formula2="$i"; $s.Range("H$i").Formula2=$(if($i -in 6,9,13){'yes'}else{'no'}) }
-  Open-AddIn; $xl.Visible=$true; $xl.WindowState=-4143; $xl.Left=60; $xl.Top=60; $xl.Width=760; $xl.Height=560
+  Open-AddIn; $xl.Visible=$true; $xl.WindowState=-4143; $xl.Left=$ScreenLeft; $xl.Top=60; $xl.Width=760; $xl.Height=560
   $b.Activate(); $a.Activate(); [void]$a.Range('A10').Select(); $xl.ActiveWindow.FreezePanes=$true; $xl.ActiveWindow.ScrollRow=20
   [void][N]::SetForegroundWindow([IntPtr]$xl.Hwnd); Start-Sleep -Milliseconds 700; $top=[IntPtr]$xl.Hwnd
   . "$PSScriptRoot\ui-common.ps1"

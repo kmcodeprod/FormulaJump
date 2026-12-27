@@ -15,7 +15,7 @@ Private Const HKEY_CURRENT_USER As Long = &H80000001
 Private Const SYNC_KEY As String = "Software\SyncEngines\Providers\OneDrive"
 Private Const PATH_SAME As Long = 1, PATH_DIFFERENT As Long = 2, PATH_UNSURE As Long = 3
 Private Const APP_TITLE As String = "FormulaJump"
-Private Const FJ_VERSION As String = "0.4.0"    ' shown on the tab; set it to the release being built
+Private Const FJ_VERSION As String = "0.5.0"    ' shown on the tab; set it to the release being built
 Private Const UPDATE_PAGE As String = "https://github.com/kmcodeprod/FormulaJump/releases/latest"
 Private Const MAX_HISTORY As Long = 50
 Private Const LOOKUP_SECONDS As Single = 0.25   ' stop looking for exact lookup cells after this long
