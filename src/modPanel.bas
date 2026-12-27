@@ -69,12 +69,12 @@ End Function
 
 ' Works out where everything goes. Gives the width and height in pixels, without the last line with the keys.
 Public Sub PN_Layout(ByRef lines() As TLine, ByVal n As Long, ByVal dpi As Long, ByRef w As Long, ByRef h As Long)
-    Dim i As Long, y As Long, dc As LongPtr, fBody As LongPtr, fHead As LongPtr, fSmall As LongPtr, old As LongPtr
+    Dim i As Long, y As Long, dc As LongPtr, fBody As LongPtr, fHead As LongPtr, fSmall As LongPtr, fCell As LongPtr, old As LongPtr
     Dim stack() As Long, depth As Long, need As Long, x As Long
     mL = lines: mN = n: mDpi = dpi: mRows = 0: mNameW = 0
     ReDim mY(1 To n): ReDim mBottom(1 To n): ReDim mRow(1 To n): ReDim stack(0 To n)
     dc = CreateCompatibleDC(0)
-    fBody = Face(13, 400): fHead = Face(13, 600): fSmall = Face(11, 400)
+    fBody = Face(13, 400): fHead = Face(13, 600): fSmall = Face(11, 400): fCell = CellFace()
     old = SelectObject(dc, fBody)
     For i = 1 To n
         If mL(i).Kind = LINE_LINK And Len(mL(i).Name) > 0 Then
@@ -100,7 +100,11 @@ Public Sub PN_Layout(ByRef lines() As TLine, ByVal n As Long, ByVal dpi As Long,
                 mRows = mRows + 1: mRow(mRows) = i
                 mY(i) = y
                 y = y + PN_Px(ROW_HIGH)
-                need = Wide(dc, mL(i).Place) + Wide(dc, mL(i).Shown) + PN_Px(24)
+                If IsCell(i) Then SelectObject dc, fHead
+                need = Wide(dc, mL(i).Shown) + PN_Px(24)
+                If IsCell(i) Then SelectObject dc, fCell
+                need = need + Wide(dc, mL(i).Place)
+                SelectObject dc, fBody
                 If Len(mL(i).Name) > 0 Then need = need + mNameW + PN_Px(12)
             Case LINE_END
                 y = y + PN_Px(4)
@@ -113,7 +117,7 @@ Public Sub PN_Layout(ByRef lines() As TLine, ByVal n As Long, ByVal dpi As Long,
     If w > PN_Px(760) Then w = PN_Px(760)
     h = y + PN_Px(2)
     SelectObject dc, old
-    DeleteObject fBody: DeleteObject fHead: DeleteObject fSmall
+    DeleteObject fBody: DeleteObject fHead: DeleteObject fSmall: DeleteObject fCell
     DeleteDC dc
 End Sub
 
@@ -166,7 +170,7 @@ Public Sub PN_Hidden(ByVal top As Long, ByVal view As Long, ByRef above As Long,
 End Sub
 
 Public Function PN_Picture(ByVal w As Long, ByVal view As Long, ByVal top As Long, ByVal sel As Long) As IPicture
-    Dim scr As LongPtr, dc As LongPtr, bmp As LongPtr, old As LongPtr, fBody As LongPtr, fHead As LongPtr, fSmall As LongPtr
+    Dim scr As LongPtr, dc As LongPtr, bmp As LongPtr, old As LongPtr, fBody As LongPtr, fHead As LongPtr, fSmall As LongPtr, fCell As LongPtr
     Dim r As RECT, i As Long, y As Long, x As Long, l As Long, rt As Long, above As Long, below As Long, s As String
     Dim pd As PICTDESC, id As GUID, vw As Long, ink As Long
     scr = GetDC(0)
@@ -174,7 +178,7 @@ Public Function PN_Picture(ByVal w As Long, ByVal view As Long, ByVal top As Lon
     bmp = CreateCompatibleBitmap(scr, w, view + PN_Px(FOOT))
     ReleaseDC 0, scr
     old = SelectObject(dc, bmp)
-    fBody = Face(13, 400): fHead = Face(13, 600): fSmall = Face(11, 400)
+    fBody = Face(13, 400): fHead = Face(13, 600): fSmall = Face(11, 400): fCell = CellFace()
     SetBkMode dc, 1
     r.Right = w: r.Bottom = view + PN_Px(FOOT)
     Fill dc, r, PN_Grey()
@@ -202,12 +206,17 @@ Public Function PN_Picture(ByVal w As Long, ByVal view As Long, ByVal top As Lon
             Else
                 If sel > 0 Then If mRow(sel) = i Then Box dc, l + PN_Px(3), y, rt - PN_Px(3), y + PN_Px(ROW_HIGH), 4, OV_Fill(), OV_Fill()
                 ink = IIf(mL(i).Used, Dark(), Faint())
-                SelectObject dc, fBody
+                SelectObject dc, IIf(IsCell(i) And mL(i).Used, fHead, fBody)      ' values are bold
                 vw = Wide(dc, mL(i).Shown)
                 Say dc, mL(i).Shown, rt - PN_Px(INSIDE) - vw, y, rt - PN_Px(INSIDE), ink, True
+                SelectObject dc, fBody
                 If Len(mL(i).Name) > 0 Then
                     Say dc, mL(i).Name, x, y, x + mNameW + 1, IIf(mL(i).IsOutput, RGB(168, 80, 8), IIf(mL(i).Used, Soft(), Faint())), False
                     x = x + mNameW + PN_Px(12)
+                End If
+                If IsCell(i) Then
+                    SelectObject dc, fCell
+                    If mL(i).Used Then ink = Blue()
                 End If
                 Say dc, mL(i).Place, x, y, rt - PN_Px(INSIDE) - vw - PN_Px(12), ink, False
             End If
@@ -226,7 +235,7 @@ Public Function PN_Picture(ByVal w As Long, ByVal view As Long, ByVal top As Lon
     Frame dc, w, view + PN_Px(FOOT)
 
     SelectObject dc, old
-    DeleteObject fBody: DeleteObject fHead: DeleteObject fSmall
+    DeleteObject fBody: DeleteObject fHead: DeleteObject fSmall: DeleteObject fCell
     DeleteDC dc
     pd.Size = LenB(pd): pd.Kind = 1: pd.Bitmap = bmp
     id.D1 = &H7BF80980: id.D2 = &HBF32: id.D3 = &H101A
@@ -280,6 +289,16 @@ End Function
 Private Function BoxInset(ByVal level As Long) As Long
     If level > DEEPEST Then level = DEEPEST
     BoxInset = PN_Px(PAD + IIf(level > 1, 6 * (level - 1), 0))
+End Function
+
+Private Function Blue() As Long                ' for cells, in the font of the formula bar
+    Blue = RGB(26, 84, 150)
+End Function
+Private Function IsCell(ByVal i As Long) As Boolean     ' every link but the line that goes back
+    IsCell = Not (i = mN And mL(i).Place = "Back")
+End Function
+Private Function CellFace() As LongPtr
+    CellFace = CreateFontW(-PN_Px(13), 0, 0, 0, 400, 0, 0, 0, 1, 0, 0, 5, 0, StrPtr("Consolas"))
 End Function
 
 Private Function Face(ByVal px As Long, ByVal weight As Long) As LongPtr

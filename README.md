@@ -27,12 +27,12 @@ Double-click a cell with a formula:
 - **Output:** for VLOOKUP, HLOOKUP, LOOKUP, XLOOKUP, INDEX, OFFSET and INDIRECT, an **Output** line gives the cell the function picked. That cell isn't written in the formula.
 - **Rows added:** for SUMIF, SUMIFS, COUNTIF, COUNTIFS, AVERAGEIF, AVERAGEIFS, MAXIFS and MINIFS, a line gives the cells that matched, and going to it selects just those cells.
 - **Which branch was used:** for IF, IFS, CHOOSE, SWITCH, IFERROR and IFNA, the parts that weren't used are grey.
-- **Going back:** click the **Return** button under the cell you landed on, or press **Ctrl+Shift+Backspace**. The list opens again, so you can go straight to the next link.
+- **Going back:** click the **Return** button under the cell you landed on (under the last one, if there are several), or press **Ctrl+Shift+Backspace**. The list opens again, so you can go straight to the next link.
 - **On and off:** the **FormulaJump** tab in Excel has a button to switch it off and on, plus two options.
 
 ### A longer formula
 
-This one has a SUMIFS and an XLOOKUP inside an IF. The list shows which rows the SUMIFS added up, which cell the XLOOKUP picked, and which part of the IF wasn't used.
+This one has an XLOOKUP inside a SUMIFS inside an IF. The list shows which rows the SUMIFS added up, which cell the XLOOKUP picked, and which part of the IF wasn't used.
 
 ![A list with a box for each function. Rows added selects the three rows the SUMIFS used, and Return goes back to the list.](docs/advanced.gif)
 

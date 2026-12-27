@@ -7,8 +7,8 @@ $choices=Choices; $started=Get-Date; New-TestExcel 58
 try {
   $b=$xl.Workbooks.Add(); $a=$b.Worksheets.Item(1); $a.Name='Tests'; $s=$b.Worksheets.Add([Type]::Missing,$a); $s.Name='Sales'
   $a.Range('D4').Formula2='5'; $a.Range('D5').Formula2='East'; $a.Range('D6').Formula2='=D4+D7'; $a.Range('D7').Formula2='3'; $a.Range('A9').Formula2='Header'
-  $a.Range('D24').Formula2='=SUMIFS(Sales!E5:E16,Sales!B5:B16,D5)+D4'; $a.Range('D27').Formula2='=D4*D6'; $a.Range('D29').Formula2='=D7'
-  for($i=5;$i -le 16;$i++){ $s.Range("B$i").Formula2='East'; $s.Range("E$i").Formula2="$i" }
+  $a.Range('D24').Formula2='=SUMIFS(Sales!E5:E16,Sales!B5:B16,D5)+D4'; $a.Range('D27').Formula2='=D4*D6'; $a.Range('D29').Formula2='=D7'; $a.Range('D22').Formula2='=SUMIF(Sales!H5:H16,"yes",Sales!E5:E16)'
+  for($i=5;$i -le 16;$i++){ $s.Range("B$i").Formula2='East'; $s.Range("E$i").Formula2="$i"; $s.Range("H$i").Formula2=$(if($i -in 6,9,13){'yes'}else{'no'}) }
   Open-AddIn; $xl.Visible=$true; $xl.WindowState=-4143; $xl.Left=60; $xl.Top=60; $xl.Width=760; $xl.Height=560
   $b.Activate(); $a.Activate(); [void]$a.Range('A10').Select(); $xl.ActiveWindow.FreezePanes=$true; $xl.ActiveWindow.ScrollRow=20
   [void][N]::SetForegroundWindow([IntPtr]$xl.Hwnd); Start-Sleep -Milliseconds 700; $top=[IntPtr]$xl.Hwnd
@@ -25,6 +25,7 @@ try {
   [void](Wait { (Ret).Count -eq 1 }); Click-Return; [void](Wait { (Picker).Count -eq 1 }); Key 27; Check 'Esc stays on D24' "$(FJ 'FJ_Test_Where') $((Ret).Count)" "${at}D24 0"
 
   Open-List 'D24'; Key 52; Check 'line 4 goes to the rows added' (FJ 'FJ_Test_Where') "[$($b.Name)]Sales!E5:E16"; [void](Wait { (Ret).Count -eq 1 }); Click-Return; Check 'and back to the list' (Wait { (Picker).Count -eq 1 }) $true; Key 27
+  Open-List 'D22'; Key 51; Check 'three separate rows' (FJ 'FJ_Test_Where') "[$($b.Name)]Sales!E6,E9,E13"; [void](Wait { (Ret).Count -eq 1 }); Check 'Return is under the last row used' (Under (Ret)[0] $s.Range('E13')) $true; [N]::Screen($top,"$files\r4.png",620); Click-Return; [void](Wait { (Picker).Count -eq 1 }); Key 27
   # An unrelated cell after a jump that wasn't returned from: no Back, and Return leads to the new cell
   Open-List 'D24'; Key 49; Check 'went to Sales' (FJ 'FJ_Test_Where') "[$($b.Name)]Sales!E5:E16"; $a.Activate()
   Open-List 'D27'; Check 'unrelated cell has no Back line' (Near (Height (Picker)[0]) (High 2 0)) $true

@@ -19,6 +19,7 @@ Private WithEvents mClose As MSForms.Label
 Public Sub Offer(ByVal text As String, ByVal landed As Range)
     Dim hwnd As LongPtr, r As RECT, area As RECT, k As Double, w As Single, h As Single
     Dim X As Long, yTop As Long, yBottom As Long, wp As Long, hp As Long, vis As Range, pn As Pane, fs As Single, dpi As Long
+    Dim part As Range, seen As Range, p As Pane, y As Long
     dpi = OV_Dpi(Application.hwnd)
     fs = CLng(13 * dpi / 96) * 72 / dpi               ' a whole number of pixels
 
@@ -44,10 +45,16 @@ Public Sub Offer(ByVal text As String, ByVal landed As Range)
     Me.BackColor = OV_Fill()
     Me.BorderStyle = 0
 
-    ' Under the last visible row of what was jumped to.
-    Set pn = OV_PaneOf(landed.Areas(1))
-    Set vis = Application.Intersect(landed.Areas(1), pn.VisibleRange)
-    If vis Is Nothing Then Set vis = ActiveCell
+    ' Under the lowest visible cell of what was jumped to, so it covers none of the cells a SUMIF used.
+    For Each part In landed.Areas
+        Set p = OV_PaneOf(part)
+        Set seen = Application.Intersect(part, p.VisibleRange)
+        If Not seen Is Nothing Then
+            y = p.PointsToScreenPixelsY(seen.Top + seen.Height)
+            If vis Is Nothing Or y > yBottom Then Set vis = seen: Set pn = p: yBottom = y
+        End If
+    Next part
+    If vis Is Nothing Then Set vis = ActiveCell: Set pn = OV_PaneOf(landed.Areas(1))
     X = pn.PointsToScreenPixelsX(vis.Left)
     yTop = pn.PointsToScreenPixelsY(vis.Top)
     yBottom = pn.PointsToScreenPixelsY(vis.Top + vis.Height)
