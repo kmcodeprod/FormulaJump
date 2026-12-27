@@ -41,6 +41,7 @@ You need desktop Excel for Windows. It has been tested on 64-bit Microsoft 365.
 3. Move the file to your add-ins folder. To open it, paste `%APPDATA%\Microsoft\AddIns` into the File Explorer address bar.
 4. In Excel, go to **File > Options > Add-ins**. Next to **Manage: Excel Add-ins**, click **Go**.
 5. Tick **FormulaJump** and click **OK**. If it isn't listed, restart Excel and try again.
+6. **Recommended if you haven't already:** stop double-clicks from editing cells. Go to **File > Options > Advanced** and, under **Editing options**, untick **Allow editing directly in cells**. FormulaJump works either way, but with this unticked, double-clicking never opens a cell for editing by accident. It applies to every workbook. To edit a cell, press **F2** or use the formula bar.
 
 On a work computer, your IT team may need to allow add-ins.
 
@@ -50,6 +51,7 @@ On a work computer, your IT team may need to allow add-ins.
 
 1. In Excel, go to **File > Options > Add-ins**. Next to **Manage: Excel Add-ins**, click **Go**.
 2. Untick **FormulaJump** and click **OK**. Double-clicking works as it did before.
+   If you want to edit cells by double-clicking again, tick **Allow editing directly in cells** under **File > Options > Advanced**.
 3. To remove it completely, close Excel and delete `FormulaJump.xlam` from `%APPDATA%\Microsoft\AddIns`.
 
 ## Known limits
