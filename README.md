@@ -58,22 +58,23 @@ When you open a linked workbook, Excel itself may refresh the linked numbers to 
 You need desktop Excel for Windows. It has been tested on 64-bit Microsoft 365.
 
 1. Download [FormulaJump.xlam](https://github.com/kmcodeprod/FormulaJump/releases/latest/download/FormulaJump.xlam).
-2. Right-click the downloaded file and choose **Properties**. If you see **Unblock**, tick it, then click **OK**. Without this, Excel blocks the add-in because it came from the internet.
-3. Move the file to your add-ins folder. To open it, paste `%APPDATA%\Microsoft\AddIns` into the File Explorer address bar.
-4. In Excel, go to **File > Options > Add-ins**. Next to **Manage: Excel Add-ins**, click **Go**.
-5. Tick **FormulaJump** and click **OK**. If it isn't listed, restart Excel and try again.
-6. **Recommended if you haven't already:** stop double-clicks from editing cells. Go to **File > Options > Advanced** and, under **Editing options**, untick **Allow editing directly in cells**. FormulaJump works either way, but with this unticked, double-clicking never opens a cell for editing by accident. It applies to every workbook. To edit a cell, press **F2** or use the formula bar.
+2. Move the file to Excel's startup folder. To open it, paste `%APPDATA%\Microsoft\Excel\XLSTART` into the File Explorer address bar.
+3. Restart Excel. The **FormulaJump** tab appears.
+4. **Recommended if you haven't already:** stop double-clicks from editing cells. Go to **File > Options > Advanced** and, under **Editing options**, untick **Allow editing directly in cells**. FormulaJump works either way, but with this unticked, double-clicking never opens a cell for editing by accident. It applies to every workbook. To edit a cell, press **F2** or use the formula bar.
 
-On a work computer, your IT team may need to allow add-ins.
+Excel opens every file in its startup folder when it starts, and it trusts that folder, so there is nothing to unblock or tick. On a work computer, your IT team may need to allow add-ins.
 
 **To update:** close Excel, then replace the file with the new one.
 
+**If you installed an earlier version through File > Options > Add-ins:** untick **FormulaJump** there, close Excel and delete `FormulaJump.xlam` from `%APPDATA%\Microsoft\AddIns` before you follow the steps above. Excel can't open two copies at once.
+
 ## Uninstall
 
-1. In Excel, go to **File > Options > Add-ins**. Next to **Manage: Excel Add-ins**, click **Go**.
-2. Untick **FormulaJump** and click **OK**. Double-clicking works as it did before.
+1. Close Excel.
+2. Delete `FormulaJump.xlam` from `%APPDATA%\Microsoft\Excel\XLSTART`. Double-clicking works as it did before.
    If you want to edit cells by double-clicking again, tick **Allow editing directly in cells** under **File > Options > Advanced**.
-3. To remove it completely, close Excel and delete `FormulaJump.xlam` from `%APPDATA%\Microsoft\AddIns`.
+
+To switch it off without removing it, click **FormulaJump is on** on the FormulaJump tab.
 
 ## It doesn't slow Excel down
 
