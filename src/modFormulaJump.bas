@@ -33,6 +33,7 @@ Private Type TLink
     Pos As String          ' where it appears in the formula: "start,length;start,length"
     Place As String        ' the label in two parts, for the list
     Shown As String
+    LineNo As Long         ' where it is in the list
 End Type
 
 Private mLinks() As TLink
@@ -225,6 +226,7 @@ Private Sub ForgetLinks()
     Erase mLinks, mLines
     mCount = 0: mLineCount = 0
     EX_Forget
+    SM_Forget
     BT_Forget
     mFormula = vbNullString
 End Sub
@@ -556,7 +558,7 @@ Private Sub CollectLinks(ByVal cell As Range)
             k = EX_At(tok(1))
             found = False
             If Not EX_F(k).Off And Abs(Timer - t) <= LOOKUP_SECONDS Then found = ResolveLookup(CStr(tok(0)), cell, lk)
-            If found Then outs(k) = lk: OpenBoxes tok(1), boxes, depth, nextF, outs, cell
+            If found Then outs(k) = lk: Set EX_F(k).Picked = lk.Target: OpenBoxes tok(1), boxes, depth, nextF, outs, cell
         Else
             If known.Exists(tok(0)) Then
                 found = known(tok(0)) > 0
@@ -570,10 +572,16 @@ Private Sub CollectLinks(ByVal cell As Range)
                 key = k & "|" & j & "|" & lk.Label
                 If seen.Exists(key) Then
                     mLinks(seen(key)).Pos = mLinks(seen(key)).Pos & ";" & tok(1) & "," & tok(2)
+                    With mLines(mLinks(seen(key)).LineNo)
+                        .Places = .Places & tok(1) & ";"
+                    End With
                 Else
                     OpenBoxes tok(1), boxes, depth, nextF, outs, cell
                     lk.Pos = tok(1) & "," & tok(2)
                     AddLink lk, depth, ArgLabel(k, j), EX_IsUsed(k, j), k
+                    mLines(mLineCount).Pos = tok(1)
+                    mLines(mLineCount).Fin = tok(1) + tok(2) - 1
+                    mLines(mLineCount).Places = ";" & tok(1) & ";"
                     seen.Add key, mCount
                     If Not known.Exists(tok(0)) Then known.Add tok(0), mCount
                 End If
@@ -581,6 +589,7 @@ Private Sub CollectLinks(ByVal cell As Range)
         End If
     Next tok
     CloseBoxes Len(mFormula) + 1, boxes, depth, outs, cell
+    SM_Read mFormula, cell, mLines, mLineCount
     EX_Forget
 End Sub
 
@@ -601,6 +610,7 @@ Private Sub AddLink(ByRef lk As TLink, ByVal level As Long, ByVal argName As Str
     mLines(mLineCount).IsOutput = lk.IsOutput
     mLines(mLineCount).Used = isUsed
     mLines(mLineCount).Mark = MarkOf(lk)
+    mLinks(mCount).LineNo = mLineCount
     If Not isUsed Then If Not EX_F(k).Off Then mLines(mLineCount).Shown = "not used"
 End Sub
 
@@ -658,6 +668,7 @@ Private Sub OpenBoxes(ByVal pos As Long, ByRef boxes() As Long, ByRef depth As L
             boxes(depth) = nextF
             NewLine LINE_FUNCTION, depth, EX_F(nextF).Name
             mLines(mLineCount).Place = Remark(nextF)
+            mLines(mLineCount).Func = nextF
             mLines(mLineCount).Used = Not EX_F(nextF).Off
         End If
         nextF = nextF + 1
@@ -1046,11 +1057,11 @@ End Function
 Public Function InPlace(ByVal t As String, ByVal cell As Range) As String
     t = Replace(t, "COLUMN()", CStr(cell.Column), 1, -1, vbTextCompare)
     t = Replace(t, "ROW()", CStr(cell.Row), 1, -1, vbTextCompare)
-    If InStr(t, "@") > 0 Or InStr(1, t, "[#This Row]", vbTextCompare) > 0 Then t = FillInRowRefs(t, cell)
+    If InStr(t, "[") > 0 Then t = FillInRowRefs(t, cell)
     InPlace = t
 End Function
 
-' Replaces [@Col] style references by the address they mean for this cell.
+' Replaces [@Col] style references by the address they mean for this cell, and gives [Col] its table name.
 Private Function FillInRowRefs(ByVal t As String, ByVal cell As Range) As String
     Dim toks As Collection, i As Long, tok As Variant, r As Range
     Set toks = ExtractRefs("=" & t)
@@ -1062,6 +1073,8 @@ Private Function FillInRowRefs(ByVal t As String, ByVal cell As Range) As String
                 If Not r Is Nothing Then
                     t = Left$(t, tok(1) - 2) & r.Address(External:=True) & Mid$(t, tok(1) - 1 + tok(2))
                 End If
+            ElseIf Left$(tok(0), 1) = "[" And BangPos(tok(0)) = 0 Then
+                If Not cell.ListObject Is Nothing Then t = Left$(t, tok(1) - 2) & cell.ListObject.Name & Mid$(t, tok(1) - 1)
             End If
         End If
     Next i
@@ -1076,7 +1089,10 @@ Private Function SAFE_FUNCTIONS() As String
         "SUM|SUMIF|SUMIFS|SUMPRODUCT|COUNT|COUNTA|COUNTBLANK|COUNTIF|COUNTIFS|AVERAGE|AVERAGEIF|AVERAGEIFS|" & _
         "MIN|MAX|MINIFS|MAXIFS|LARGE|SMALL|MEDIAN|SUBTOTAL|AGGREGATE|ABS|INT|MOD|ROUND|ROUNDUP|ROUNDDOWN|CEILING|FLOOR|TRUNC|SIGN|" & _
         "TEXT|VALUE|LEFT|RIGHT|MID|LEN|TRIM|UPPER|LOWER|PROPER|FIND|SEARCH|SUBSTITUTE|REPLACE|REPT|CONCAT|CONCATENATE|TEXTJOIN|EXACT|" & _
-        "DATE|DATEVALUE|YEAR|MONTH|DAY|WEEKDAY|WEEKNUM|EOMONTH|EDATE|TODAY|NOW|FILTER|SORT|SORTBY|UNIQUE|SEQUENCE|"
+        "DATE|DATEVALUE|YEAR|MONTH|DAY|WEEKDAY|WEEKNUM|EOMONTH|EDATE|TODAY|NOW|FILTER|SORT|SORTBY|UNIQUE|SEQUENCE|" & _
+        "PMT|IPMT|PPMT|PV|FV|NPER|RATE|NPV|XNPV|IRR|XIRR|MIRR|SLN|DB|DDB|EFFECT|NOMINAL|CUMIPMT|CUMPRINC|" & _
+        "PI|SQRT|EXP|LN|LOG|LOG10|POWER|PRODUCT|MROUND|SUMSQ|STDEV|STDEV.S|STDEV.P|VAR|VAR.S|VAR.P|CORREL|RANK|RANK.EQ|RANK.AVG|" & _
+        "PERCENTILE|PERCENTILE.INC|PERCENTILE.EXC|QUARTILE|QUARTILE.INC|DAYS|DATEDIF|YEARFRAC|NETWORKDAYS|WORKDAY|TIME|HOUR|MINUTE|SECOND|"
 End Function
 
 Public Function SafeToEvaluate(ByVal t As String, ByVal ws As Worksheet) As Boolean
@@ -1129,6 +1145,32 @@ Private Function NameIsSafe(ByVal tok As String, ByVal ws As Worksheet) As Boole
         NameIsSafe = (InStr(def, "(") = 0)
         If Not NameIsSafe Then NameIsSafe = OnlySafeCalls(def) And InStr(def, ":\") = 0 And InStr(def, "://") = 0
     End If
+End Function
+
+' True when the text uses a name that means another cell in each place: Excel would work it out for the wrong one.
+Public Function FJ_HasRelativeName(ByVal t As String, ByVal ws As Worksheet) As Boolean
+    Dim tok As Variant, nm As Name, s As String
+    For Each tok In ExtractRefs("=" & t)
+        s = Mid$(tok(0), InStrRev(tok(0), "!") + 1)
+        If Not tok(3) And InStr(s, "[") = 0 And InStr(s, ":") = 0 And InStr(s, "$") = 0 And Not IsPlainCell(s) Then
+            Set nm = FindName(s, ws)
+            If Not nm Is Nothing Then
+                s = nm.RefersToR1C1
+                If InStr(s, "R[") > 0 Or InStr(s, "C[") > 0 Then FJ_HasRelativeName = True: Exit Function
+            End If
+        End If
+    Next tok
+End Function
+
+' E12 or AB7. No name can look like that, so there is no need to search for one.
+Private Function IsPlainCell(ByVal s As String) As Boolean
+    Dim i As Long
+    Do While Mid$(s, i + 1, 1) Like "[A-Za-z]"
+        i = i + 1
+    Loop
+    If i < 1 Or i > 3 Or Len(s) = i Or Len(s) > i + 7 Then Exit Function
+    If i = 3 And UCase$(Left$(s, 3)) > "XFD" Then Exit Function
+    IsPlainCell = Not Mid$(s, i + 1) Like "*[!0-9]*"
 End Function
 
 Private Function FindName(ByVal bare As String, ByVal ws As Worksheet) As Name
@@ -1266,7 +1308,7 @@ Private Function SplitArgs(ByVal t As String) As Collection
     Set SplitArgs = out
 End Function
 
-Private Function SkipAny(ByVal f As String, ByVal i As Long) As Long
+Public Function SkipAny(ByVal f As String, ByVal i As Long) As Long
     Select Case Mid$(f, i, 1)
         Case """": SkipAny = SkipQuoted(f, i, """")
         Case "'": SkipAny = SkipQuoted(f, i, "'")
@@ -1410,6 +1452,12 @@ Public Function FJ_Test_Lines(ByVal cell As Range) As String
         End With
     Next i
     FJ_Test_Lines = s
+End Function
+
+' The signs, the result of each function and the sum.
+Public Function FJ_Test_Sum(ByVal cell As Range) As String
+    CollectLinks cell
+    FJ_Test_Sum = SM_Test(mLines, mLineCount)
 End Function
 
 ' The mark of each link in the list.

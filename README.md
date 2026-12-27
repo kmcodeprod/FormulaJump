@@ -25,6 +25,8 @@ Double-click a cell with a formula, or select it and press **Ctrl+Shift+J**:
 - **What each link is for:** every function has its own box, and each link shows its argument name, such as `lookup_value` or `sum_range`. A function inside another one sits in a box inside a box, so you can see where each one ends.
 - **See what you're picking:** the matching part of the formula lights up in orange in Excel's formula bar, and so does the cell if it's on the same sheet.
 - **What each cell holds:** a symbol shows whether the cell has a formula (ƒx), a typed value (#) or an error (!), so you can see which link causes an error and where the trail ends. Ranges and closed workbooks have no symbol.
+- **The result of each function:** the top right of each box shows what the function gives.
+- **How the parts add up:** the sign between two boxes shows whether they are added, subtracted, multiplied or divided, and a line under the list shows the whole sum, such as `$3,200 - 10 x $180 = $1,400`. The part for the box you are on lights up.
 - **Output:** for VLOOKUP, HLOOKUP, LOOKUP, XLOOKUP, INDEX, OFFSET and INDIRECT, an **Output** line gives the cell the function picked. That cell isn't written in the formula.
 - **Rows added:** for SUMIF, SUMIFS, COUNTIF, COUNTIFS, AVERAGEIF, AVERAGEIFS, MAXIFS and MINIFS, a line gives the cells that matched, and going to it selects just those cells.
 - **Which branch was used:** for IF, IFS, CHOOSE, SWITCH, IFERROR and IFNA, the parts that weren't used are grey.
@@ -95,6 +97,8 @@ FormulaJump does nothing until you double-click a cell or press its shortcut. It
 - The exact cell of a lookup isn't listed when its source workbook is closed, or when the lookup uses a custom function or a name made by LET.
 - In a formula with many slow functions, only the output cells and matching rows found in the first quarter of a second are listed.
 - **Rows added** lists up to 50 separate groups of cells, and says so when there are more. It isn't shown for closed workbooks, for names made by LET, or when a condition is a list such as `{"a","b"}`.
+- A function's result isn't shown when it gives a list, uses a custom function, a closed workbook or a name made by LET, or takes too long to work out.
+- The sum under the list is shown for formulas that calculate with numbers, up to three lines long. If the parts don't give the same answer as the cell, or the workbook still has to be recalculated, no results are shown.
 - The branch an IF used isn't marked when its test is very large, or uses a custom function or a name made by LET.
 - The Return button goes away when you select another cell, and doesn't follow the cell when you scroll. **Ctrl+Shift+Backspace** still works.
 - Links between files in a personal OneDrive work. Links to files on SharePoint haven't been tested yet.
@@ -115,7 +119,7 @@ FormulaJump collects no data and has no online service. It opens another workboo
 
 Found a bug or have an idea? [Open an issue](https://github.com/kmcodeprod/FormulaJump/issues). Please don't attach confidential workbooks. A made-up formula that shows the problem is enough.
 
-To change the code, fork this repository and open a pull request. The code is in `src`. `build.ps1` builds the add-in, `test/viewonly.ps1` proves nothing in a workbook changes, `test/test.ps1` and `test/explain.ps1` check how formulas are read, `test/ui.ps1` tests real double-clicks, `test/speed.ps1` checks that Excel stays fast, and `test/privacy.ps1` checks that no personal details are published. Changes that let the add-in edit a workbook won't be accepted. Building needs **Trust access to the VBA project object model** turned on in Excel's Trust Center. Turn it off again when you're done.
+To change the code, fork this repository and open a pull request. The code is in `src`. `build.ps1` builds the add-in, `test/viewonly.ps1` proves nothing in a workbook changes, `test/test.ps1` and `test/explain.ps1` check how formulas are read, `test/sum.ps1` checks the results and sums, `test/ui.ps1` tests real double-clicks, `test/speed.ps1` checks that Excel stays fast, and `test/privacy.ps1` checks that no personal details are published. Changes that let the add-in edit a workbook won't be accepted. Building needs **Trust access to the VBA project object model** turned on in Excel's Trust Center. Turn it off again when you're done.
 
 ## Licence
 

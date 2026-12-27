@@ -16,6 +16,14 @@ Public Type TLine
     Used As Boolean
     IsOutput As Boolean    ' not in the formula itself: a cell the function picked or used
     Mark As Long           ' what the cell holds, one of the marks below
+    Total As String        ' what a function gives
+    IsBad As Boolean       ' it gives an error
+    Sign As String         ' what stands between this and the line above, such as +
+    Owner As Long          ' the outer box or loose row it belongs to, to light up its part of the sum
+    Func As Long           ' the function's number while the formula is read
+    Pos As Long            ' first and last position in the formula, 0 for a cell a function picked
+    Fin As Long
+    Places As String       ' every position, when the formula has the same link twice
 End Type
 Private Type PICTDESC
     Size As Long
@@ -57,6 +65,9 @@ Private Declare PtrSafe Function DwmSetWindowAttribute Lib "dwmapi" (ByVal hwnd 
 Private Declare PtrSafe Function OleCreatePictureIndirect Lib "oleaut32" (pd As PICTDESC, id As GUID, ByVal own As Long, pic As IPicture) As Long
 
 Private Const PAD As Long = 6, ROW_HIGH As Long = 22, FOOT As Long = 25, INSIDE As Long = 9
+Private Const SIGN_HIGH As Long = 20
+Private Const SUM_LINES As Long = 3            ' a sum that needs more lines is not shown
+Private Const SUM_WIDE As Long = 420           ' the list may grow this wide for it
 Private Const DEEPEST As Long = 6              ' further levels are not indented more
 
 Private mL() As TLine, mN As Long, mDpi As Long
@@ -65,6 +76,9 @@ Private mRow() As Long, mRows As Long          ' line number of each link
 Private mNameW As Long
 Private mMarkW As Long                         ' room for the marks, 0 when no line has one
 Private mLegend As String                      ' what the marks in this list mean
+Private mSignY() As Long
+Private mPX() As Long, mPLine() As Long        ' where each part of the sum goes
+Private mSumLines As Long, mResX As Long       ' 0 lines: no sum
 Private mCorners As Long                       ' for the tests: how the last corners were made
 
 Public Function PN_Px(ByVal v As Long) As Long
@@ -75,8 +89,8 @@ End Function
 Public Sub PN_Layout(ByRef lines() As TLine, ByVal n As Long, ByVal dpi As Long, ByRef w As Long, ByRef h As Long)
     Dim i As Long, y As Long, dc As LongPtr, fBody As LongPtr, fHead As LongPtr, fSmall As LongPtr, fCell As LongPtr, old As LongPtr
     Dim stack() As Long, depth As Long, need As Long, x As Long, has(0 To 3) As Boolean
-    mL = lines: mN = n: mDpi = dpi: mRows = 0: mNameW = 0: mMarkW = 0: mLegend = ""
-    ReDim mY(1 To n): ReDim mBottom(1 To n): ReDim mRow(1 To n): ReDim stack(0 To n)
+    mL = lines: mN = n: mDpi = dpi: mRows = 0: mNameW = 0: mMarkW = 0: mLegend = "": mSumLines = 0
+    ReDim mY(1 To n): ReDim mBottom(1 To n): ReDim mRow(1 To n): ReDim mSignY(1 To n): ReDim stack(0 To n)
     dc = CreateCompatibleDC(0)
     fBody = Face(13, 400): fHead = Face(13, 600): fSmall = Face(11, 400): fCell = CellFace()
     old = SelectObject(dc, fBody)
@@ -99,6 +113,7 @@ Public Sub PN_Layout(ByRef lines() As TLine, ByVal n As Long, ByVal dpi As Long,
     For i = 1 To n
         x = BoxLeft(mL(i).Level) + PN_Px(INSIDE)
         need = 0
+        If Len(mL(i).Sign) > 0 Then mSignY(i) = y: y = y + PN_Px(SIGN_HIGH + IIf(mL(i).Kind = LINE_LINK, 3, 0))
         Select Case mL(i).Kind
             Case LINE_FUNCTION
                 y = y + PN_Px(3)
@@ -106,6 +121,7 @@ Public Sub PN_Layout(ByRef lines() As TLine, ByVal n As Long, ByVal dpi As Long,
                 mY(i) = y
                 y = y + PN_Px(ROW_HIGH + 2)
                 SelectObject dc, fHead: need = Wide(dc, mL(i).Name)
+                If Len(mL(i).Total) > 0 Then need = need + PN_Px(16) + Wide(dc, mL(i).Total)
                 SelectObject dc, fSmall: need = need + PN_Px(8) + Wide(dc, mL(i).Place)
                 SelectObject dc, fBody
             Case LINE_LINK
@@ -130,10 +146,74 @@ Public Sub PN_Layout(ByRef lines() As TLine, ByVal n As Long, ByVal dpi As Long,
     need = Wide(dc, LastLine()) + PN_Px(2 * (PAD + INSIDE) + IIf(mRows > 10, 100, 0))
     If need > w Then w = need
     If w > PN_Px(760) Then w = PN_Px(760)
+    SelectObject dc, fHead
+    PlaceSum dc, w
     h = y + PN_Px(2)
     SelectObject dc, old
     DeleteObject fBody: DeleteObject fHead: DeleteObject fSmall: DeleteObject fCell
     DeleteDC dc
+End Sub
+
+' Finds room for the sum under the list. The list grows a little when the sum needs it.
+Private Sub PlaceSum(ByVal dc As LongPtr, ByRef w As Long)
+    Dim i As Long, n As Long, gap As Long, all As Long, res As Long
+    n = SM_Count()
+    If n = 0 Then Exit Sub
+    gap = PN_Px(5): res = Wide(dc, SM_Result())
+    For i = 1 To n
+        all = all + Wide(dc, SM_Piece(i).Text) + IIf(SM_Piece(i).Gap, gap, 0)
+    Next i
+    all = all + PN_Px(16) + res + PN_Px(2 * (PAD + INSIDE))
+    If all > w And all <= PN_Px(SUM_WIDE) Then w = all
+    BreakSum dc, w, res, gap
+    If mSumLines > 0 Or w >= PN_Px(SUM_WIDE) Then Exit Sub
+    BreakSum dc, PN_Px(SUM_WIDE), res, gap
+    If mSumLines > 0 Then w = PN_Px(SUM_WIDE)
+End Sub
+
+' Puts the parts of the sum on up to three lines. A new line starts at a sign. Leaves mSumLines at 0 when it does not fit.
+Private Sub BreakSum(ByVal dc As LongPtr, ByVal w As Long, ByVal res As Long, ByVal gap As Long)
+    Dim i As Long, j As Long, n As Long, x As Long, room As Long, part As Long, lineNo As Long
+    n = SM_Count()
+    ReDim mPX(1 To n): ReDim mPLine(1 To n)
+    room = w - PN_Px(2 * (PAD + INSIDE))
+    lineNo = 1
+    i = 1
+    Do While i <= n
+        part = 0
+        For j = i To n                                      ' up to the next sign
+            If j > i And SM_Piece(j).IsSign Then Exit For
+            part = part + Wide(dc, SM_Piece(j).Text) + IIf(SM_Piece(j).Gap And (j > i Or x > 0), gap, 0)
+        Next j
+        If x > 0 And x + part > room Then lineNo = lineNo + 1: x = 0
+        If part > room Then Exit Sub
+        For i = i To j - 1
+            If SM_Piece(i).Gap And x > 0 Then x = x + gap
+            mPX(i) = x: mPLine(i) = lineNo
+            x = x + Wide(dc, SM_Piece(i).Text)
+        Next i
+    Loop
+    If x + PN_Px(16) + res > room Then lineNo = lineNo + 1
+    If lineNo > SUM_LINES Or res > room Then Exit Sub
+    mResX = room - res
+    mSumLines = lineNo
+End Sub
+
+Private Function SumHeight() As Long
+    If mSumLines > 0 Then SumHeight = PN_Px(4 + 8) + mSumLines * PN_Px(ROW_HIGH)
+End Function
+
+Private Sub DrawSum(ByVal dc As LongPtr, ByVal w As Long, ByVal y As Long, ByVal owner As Long)
+    Dim i As Long, x As Long, t As Long, wide1 As Long
+    Box dc, PN_Px(PAD), y + PN_Px(4), w - PN_Px(PAD), y + SumHeight(), 6, vbWhite, RGB(208, 212, 217)
+    For i = 1 To SM_Count()
+        x = PN_Px(PAD + INSIDE) + mPX(i)
+        t = y + PN_Px(8) + (mPLine(i) - 1) * PN_Px(ROW_HIGH)
+        wide1 = Wide(dc, SM_Piece(i).Text)
+        If owner <> 0 And SM_Piece(i).Owner = owner Then Box dc, x - PN_Px(3), t + PN_Px(1), x + wide1 + PN_Px(3), t + PN_Px(ROW_HIGH - 1), 4, OV_Fill(), OV_Fill()
+        Say dc, SM_Piece(i).Text, x, t, x + wide1 + 2, Dark(), False
+    Next i
+    Say dc, SM_Result(), PN_Px(PAD + INSIDE) + mResX, y + PN_Px(8) + (mSumLines - 1) * PN_Px(ROW_HIGH), w, Dark(), False
 End Sub
 
 Private Function LastLine() As String
@@ -145,12 +225,12 @@ Private Function MarkSign(ByVal mark As Long) As String
 End Function
 
 Public Function PN_FootHeight() As Long
-    PN_FootHeight = PN_Px(FOOT)
+    PN_FootHeight = PN_Px(FOOT) + SumHeight()
 End Function
 
 Public Sub PN_Forget()
-    Erase mL, mY, mBottom, mRow
-    mN = 0: mRows = 0
+    Erase mL, mY, mBottom, mRow, mSignY, mPX, mPLine
+    mN = 0: mRows = 0: mSumLines = 0
 End Sub
 
 ' The link at this height in the list, 0 for none.
@@ -198,12 +278,12 @@ Public Function PN_Picture(ByVal w As Long, ByVal view As Long, ByVal top As Lon
     Dim pd As PICTDESC, id As GUID, vw As Long, ink As Long
     scr = GetDC(0)
     dc = CreateCompatibleDC(scr)
-    bmp = CreateCompatibleBitmap(scr, w, view + PN_Px(FOOT))
+    bmp = CreateCompatibleBitmap(scr, w, view + PN_FootHeight())
     ReleaseDC 0, scr
     old = SelectObject(dc, bmp)
     fBody = Face(13, 400): fHead = Face(13, 600): fSmall = Face(11, 400): fCell = CellFace()
     SetBkMode dc, 1
-    r.Right = w: r.Bottom = view + PN_Px(FOOT)
+    r.Right = w: r.Bottom = view + PN_FootHeight()
     Fill dc, r, PN_Grey()
 
     For i = 1 To mN                                         ' the boxes, outer ones first
@@ -223,9 +303,12 @@ Public Function PN_Picture(ByVal w As Long, ByVal view As Long, ByVal top As Lon
                 y = y + PN_Px(2)
                 SelectObject dc, fHead
                 Say dc, mL(i).Name, x, y, rt - PN_Px(INSIDE), IIf(mL(i).Used, Dark(), Faint()), False
+                vw = Wide(dc, mL(i).Total)
+                Say dc, mL(i).Total, rt - PN_Px(INSIDE) - vw, y, rt - PN_Px(INSIDE), IIf(mL(i).IsBad, Red(), Dark()), True
+                If vw > 0 Then vw = vw + PN_Px(8)
                 x = x + Wide(dc, mL(i).Name) + PN_Px(8)
                 SelectObject dc, fSmall
-                Say dc, mL(i).Place, x, y + PN_Px(1), rt - PN_Px(INSIDE), IIf(mL(i).Used, Soft(), Faint()), False
+                Say dc, mL(i).Place, x, y + PN_Px(1), rt - PN_Px(INSIDE) - vw, IIf(mL(i).Used, Soft(), Faint()), False
             Else
                 If sel > 0 Then If mRow(sel) = i Then Box dc, l + PN_Px(3), y, rt - PN_Px(3), y + PN_Px(ROW_HIGH), 4, OV_Fill(), OV_Fill()
                 ink = IIf(mL(i).Used, IIf(mL(i).Mark = MARK_ERROR, Red(), Dark()), Faint())
@@ -254,16 +337,33 @@ Public Function PN_Picture(ByVal w As Long, ByVal view As Long, ByVal top As Lon
         End If
     Next i
 
+    SelectObject dc, fHead                                  ' the signs between the boxes
+    For i = 1 To mN
+        If Len(mL(i).Sign) > 0 And mSignY(i) - top > -PN_Px(SIGN_HIGH) And mSignY(i) - top < view Then
+            vw = Wide(dc, mL(i).Sign)
+            l = vw + PN_Px(14)
+            If l < PN_Px(30) Then l = PN_Px(30)
+            y = mSignY(i) - top
+            Box dc, (w - l) \ 2, y, (w - l) \ 2 + l, y + PN_Px(SIGN_HIGH), 9, vbWhite, RGB(190, 194, 200)
+            Say dc, mL(i).Sign, (w - vw) \ 2, y - PN_Px(2), w, IIf(mL(i).Used, Dark(), Faint()), False
+        End If
+    Next i
+
     r.Top = view
     Fill dc, r, PN_Grey()
+    If mSumLines > 0 Then
+        i = 0
+        If sel > 0 Then i = mL(mRow(sel)).Owner
+        DrawSum dc, w, view, i
+    End If
     SelectObject dc, fSmall
     PN_Hidden top, view, above, below
-    y = view + PN_Px(1): s = ""
+    y = view + SumHeight() + PN_Px(1): s = ""
     Say dc, LastLine(), PN_Px(PAD + INSIDE), y, w, Soft(), False
     If above > 0 Then s = ChrW(&H25B2) & " " & above & "   "
     If below > 0 Then s = s & ChrW(&H25BC) & " " & below & " more"
     If Len(s) > 0 Then Say dc, s, 0, y, w - PN_Px(PAD + INSIDE), Dark(), True
-    Frame dc, w, view + PN_Px(FOOT)
+    Frame dc, w, view + PN_FootHeight()
 
     SelectObject dc, old
     DeleteObject fBody: DeleteObject fHead: DeleteObject fSmall: DeleteObject fCell

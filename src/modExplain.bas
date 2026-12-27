@@ -20,6 +20,7 @@ Public Type TFunc
     Off As Boolean         ' the whole function sits in a branch that was not used
     Note As String         ' why: "test is TRUE"
     Hits As Range          ' the cells a SUMIF used
+    Picked As Range        ' the cell a lookup picked
     HitCount As Double
     HitOf As Double
     HitsCut As Boolean     ' Hits holds only the first ones
@@ -350,7 +351,7 @@ Private Function OneValue(ByVal k As Long, ByVal j As Long, ByVal cell As Range,
     Dim t As String, r As Range, a As Variant, item As Variant, n As Long
     t = EX_ArgText(k, j)
     If Len(t) = 0 Then v = Empty: OneValue = True: Exit Function
-    If Not CanWorkOut(k, t, cell) Then Exit Function
+    If Not EX_CanWorkOut(k, t, cell) Then Exit Function
     Set r = TryRange(cell.Worksheet, t)
     If Not r Is Nothing Then
         If r.CountLarge = 1 Then v = r.Value2: OneValue = True
@@ -373,7 +374,7 @@ Unknown:
 End Function
 
 ' Fills in what depends on the cell, then checks that the text is harmless, short and quick to work out.
-Private Function CanWorkOut(ByVal k As Long, ByRef t As String, ByVal cell As Range) As Boolean
+Public Function EX_CanWorkOut(ByVal k As Long, ByRef t As String, ByVal cell As Range) As Boolean
     Dim tok As Variant, r As Range, cells As Double, p As Long, j As Long, names As String
     p = k
     Do While p > 0                                    ' names made by LET and LAMBDA mean nothing outside them
@@ -395,7 +396,7 @@ Private Function CanWorkOut(ByVal k As Long, ByRef t As String, ByVal cell As Ra
             If cells > MAX_EVAL_CELLS Then Exit Function
         End If
     Next tok
-    CanWorkOut = True
+    EX_CanWorkOut = True
 End Function
 
 ' How many cells of a range lie in the part of the sheet that is in use.
@@ -519,7 +520,7 @@ Private Function ArgRange(ByVal k As Long, ByVal j As Long, ByVal cell As Range)
     Dim t As String
     t = EX_ArgText(k, j)
     If Len(t) = 0 Then Exit Function
-    If CanWorkOut(k, t, cell) Then
+    If EX_CanWorkOut(k, t, cell) Then
         Set ArgRange = RangeOf(t, cell)
     ElseIf Len(t) <= 255 And InStr(t, "(") = 0 Then
         Set ArgRange = RangeOf(t, cell)               ' a plain range may be large: it is only pointed at

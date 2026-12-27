@@ -44,6 +44,7 @@ try {
   [void]$vb.VBComponents.Import((Join-Path $tmp 'modExplain.bas'))
   [void]$vb.VBComponents.Import((Join-Path $tmp 'modPanel.bas'))
   [void]$vb.VBComponents.Import((Join-Path $tmp 'modBarText.bas'))
+  [void]$vb.VBComponents.Import((Join-Path $tmp 'modSum.bas'))
   foreach ($name in 'frmPicker', 'frmReturn') {
     $form = $vb.VBComponents.Add(3)
     $form.Name = $name

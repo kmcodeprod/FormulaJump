@@ -140,6 +140,7 @@ try {
     foreach($p in [regex]::Split($s,'(?<= )(?=\{ )|(?<=\{ )| \| | (?=\})|(?<=\}) ')){ $q=$p.Trim(); if($q -eq '{'){ $d++ } elseif($q -eq '}'){ $d-- } elseif($q){ $grey=$q[0] -eq '-'; $q=$q.TrimStart('-')
       if($q -match '^(.*) = (.*)$'){ $q=$Matches[1]; $v=$Matches[2]; if($v -eq 'not used'){ $q+=', not used' } elseif($v -match ' of '){ $q+=" ($v)" } } elseif($q -match '^(\S+) \(gives .*\)$'){ $q=$Matches[1] }
       [void]$o.Add(('    '*$d)+$q) } }
+    $x=(([string](FJ 'FJ_Test_Sum' $cell)) -split '\|\|')[-1].Trim(); if($x){ [void]$o.Add('Sum: '+$x.Replace(' x ',' '+[char]215+' ').Replace(' : ',' '+[char]247+' ')) }
     $o -join "`n" }
   for($i=10;$i -le $last;$i++){ $T.Cells.Item($i,5).Value2=Outline $T.Range("D$i") }
   [void]$T.Range("A10:A$last").EntireRow.AutoFit(); for($i=10;$i -le $last;$i++){ $T.Rows.Item($i).RowHeight=[Math]::Min(409,$T.Rows.Item($i).RowHeight+8) }
