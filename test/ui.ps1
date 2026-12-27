@@ -3,7 +3,7 @@ param([switch]$EditInCell)   # test with "Allow editing directly in cells" turne
 . "$PSScriptRoot\common.ps1"
 [void][N]::SetProcessDpiAwarenessContext([IntPtr](-4))
 if(-not (Wait-ForPause)){ 'NOT RUN: someone is using this PC. Try again when it is free.'; exit 2 }
-New-TestExcel 58; $was=$null
+$started=Get-Date; New-TestExcel 58; $was=$null
 try {
   $was=$xl.EditDirectlyInCell; if($EditInCell){ $xl.EditDirectlyInCell=$true }
   $b=$xl.Workbooks.Add(); $a=$b.Worksheets.Item(1); $a.Name='Model'; $g=$b.Worksheets.Add([Type]::Missing,$a); $g.Name='Mortgage'
@@ -21,7 +21,7 @@ try {
   function Marks { @(Wins 'Static' 'FormulaJumpOverlay') }
   function Wait($what,$ms=3000){ $e=(Get-Date).AddMilliseconds($ms); while((Get-Date) -lt $e){ if(& $what){ Start-Sleep -Milliseconds 250; return $true }; Start-Sleep -Milliseconds 60 }; $false }
   function Dbl($addr){ $q=Px $a.Range($addr); $script:h=[N]::Child($top,'EXCEL7'); [N]::Dbl($h,[int](($q[0]+$q[2])/2),[int](($q[1]+$q[3])/2)) }
-  function Key($k){ $w=Picker; [N]::Key([N]::Child($w[0],'F3 Server'),$k); Start-Sleep -Milliseconds 350 }
+  function Key($k){ $w=@(Picker); if(-not $w.Count){ $p=0; [void][N]::GetWindowThreadProcessId([N]::GetForegroundWindow(),[ref]$p); throw "The list closed early. In front: $((Get-Process -Id $p).ProcessName)$(if($p -eq $id){' (the test Excel)'})" }; [N]::Key([N]::Child($w[0],'F3 Server'),$k); Start-Sleep -Milliseconds 350 }
   $want=Px $a.Range('C4'); $under=Px $a.Range('C6'); $land=$null
 
   # something to undo: type 5 in B9
@@ -60,5 +60,7 @@ try {
   $xl.ActiveWindow.Zoom=100; $xl.ActiveWindow.FreezePanes=$false
   Check 'no message boxes' ((Read-Guard $guard) -join '; ') ''
 } catch { $script:fail++; "ERROR: $($_.Exception.Message) at line $($_.InvocationInfo.ScriptLineNumber)"; Read-Guard $guard }
-finally { if($null -ne $was){ try { $xl.EditDirectlyInCell=$was } catch {} }; Close-TestExcel }
+finally { $quiet=[N]::IdleSeconds(); $ran=((Get-Date)-$started).TotalSeconds   # the test's own clicks don't count as input
+  if($quiet -lt $ran){ "NOTE  the mouse or keyboard was really used {0:n0} s before the end of this {1:n0} s test, which can close the list" -f $quiet,$ran }
+  if($null -ne $was){ try { $xl.EditDirectlyInCell=$was } catch {} }; Close-TestExcel }
 Summary "on screen (edit in cell: $EditInCell)"
