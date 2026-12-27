@@ -118,7 +118,7 @@ try {
   $T.PageSetup.Orientation=2; $T.PageSetup.Zoom=$false; $T.PageSetup.FitToPagesWide=1; $T.PageSetup.FitToPagesTall=$false
   $xl.CalculateFull(); $b.SaveAs($main,51)
   # ----- run the add-in over every formula -----
-  [void]$xl.Workbooks.Open($xlam); $b.Activate()
+  Open-AddIn; $b.Activate()
   $script:bad=0; $ok=0
   function Clean($s){ (([string]$s) -split ' \| ' | ForEach-Object { ($_ -replace '   =   .*$','') -replace '   \([\d,]+ cells\)$','' }) -join '; ' }
   function Try1($cell,$want,$f){ $got=Clean ($xl.Run("'FormulaJump.xlam'!FJ_Test_List",$cell)); $txt=$cell.Text

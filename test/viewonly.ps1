@@ -31,7 +31,7 @@ try {
   $a.Range('A1').Formula2='=ROUND(G30*Data!$B$2,2)-2.04'; $a.Range('A2').Formula2='=VLOOKUP("b",Data!A1:B3,2,FALSE)+G30'; $a.Range('A3').Formula2='=SUM(OFFSET(Data!A1,1,1,2,1))+INDIRECT("Data!B3")'
   $a.Range('A4').Formula2='=FILTER(Data!B2:B3,Data!B2:B3>5)'; $a.Range('A7').Formula2='=G30+Secret!A1'; $a.Range('A8').Formula2='=G30+[src.xlsx]Src!A1'
   $h.Visible=0; $s.Close($false); $b.SaveAs("$dir\main.xlsx",51); $srcHash=(HashOf "$dir\src.xlsx"); $mainHash=(HashOf "$dir\main.xlsx")
-  [void]$xl.Workbooks.Open($xlam); $b.Activate(); $xl.CalculateFull(); $b.Save(); $mainHash=(HashOf "$dir\main.xlsx")
+  Open-AddIn; $b.Activate(); $xl.CalculateFull(); $b.Save(); $mainHash=(HashOf "$dir\main.xlsx")
   $b.SaveCopyAs("$dir\before.xlsx"); $modeBefore="$($xl.Calculation) $($xl.EnableEvents) $($xl.AutomationSecurity) $($xl.EditDirectlyInCell)"
   $jumps=0
   foreach($c in 'A1','A2','A3','A4'){ $n=@(([string](FJ 'FJ_Test_List' $a.Range($c))) -split ' \| ').Count

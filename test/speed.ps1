@@ -68,6 +68,7 @@ try {
   $xl.Visible = $true; $xl.WindowState = -4143; $xl.Width = 760; $xl.Height = 430; [void][N]::SetForegroundWindow([IntPtr]$xl.Hwnd); Start-Sleep -Milliseconds 500
 
   Limit 'opening the add-in' (V 'OpenTime' $xlam) 500 'ms'
+  [void](FJ 'FJ_Test_Defaults')
   $b.Activate()
   $proc = Get-Process -Id $id
 

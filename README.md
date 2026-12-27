@@ -22,9 +22,12 @@ Double-click a cell with a formula:
 
 - **One link:** you go straight there.
 - **Several links:** a list shows each one with its current value. Move through it with the mouse or arrow keys, then click, press Enter or press its number.
-- **See what you're picking:** as you move through the list, the matching part of the formula lights up in yellow, and so does the cell if it's on the same sheet.
+- **See what you're picking:** as you move through the list, the matching part of the formula lights up in yellow in Excel's formula bar, and so does the cell if it's on the same sheet.
 - **Lookups:** for VLOOKUP, HLOOKUP, LOOKUP, XLOOKUP, INDEX, OFFSET and INDIRECT, the list also gives the exact cell the lookup returns.
-- **Going back:** click the **Return** button under the cell you landed on, or press **Ctrl+Shift+Backspace**.
+- **Going back:** click the **Return** button under the cell you landed on, or press **Ctrl+Shift+Backspace**. The list opens again, so you can go straight to the next link.
+- **On and off:** the **FormulaJump** tab in Excel has a button to switch it off and on, plus two options.
+
+![The FormulaJump tab](docs/tab.png)
 
 ![Return button under the cell](docs/return.png)
 
@@ -41,6 +44,7 @@ FormulaJump only shows and jumps. It never edits values, formulas, formatting or
 An automatic test checks this by comparing every part of a workbook file before and after using the add-in.
 
 When you open a linked workbook, Excel itself may refresh the linked numbers to that file's current values, just as it does when you open the file yourself.
+
 ## Install
 
 You need desktop Excel for Windows. It has been tested on 64-bit Microsoft 365.
@@ -65,7 +69,7 @@ On a work computer, your IT team may need to allow add-ins.
 
 ## It doesn't slow Excel down
 
-FormulaJump does nothing until you double-click a cell. It has no timers or background work and never recalculates your workbook. A test compares Excel with the add-in on and off, covering large recalculations and macros that change thousands of cells.
+FormulaJump does nothing until you double-click a cell. It has no background work and never recalculates your workbook. A test compares Excel with the add-in on and off, covering large recalculations and macros that change thousands of cells.
 
 ## Known limits
 
@@ -73,14 +77,16 @@ FormulaJump does nothing until you double-click a cell. It has no timers or back
 - The exact cell of a lookup isn't listed when its source workbook is closed, or when the lookup uses a custom function.
 - In a formula with many slow lookups, only the exact cells found in the first quarter of a second are listed.
 - The Return button goes away when you select another cell, and doesn't follow the cell when you scroll. **Ctrl+Shift+Backspace** still works.
-- Links to files on SharePoint or OneDrive haven't been tested yet.
+- Links between files in a personal OneDrive work. Links to files on SharePoint haven't been tested yet.
+- Dark Excel themes and screen scaling other than 100% haven't been tested yet.
 - Excel may clear its Undo history when a linked workbook is opened. Jumping within open workbooks keeps it.
 - It doesn't work in Excel for the web, and hasn't been tested on a Mac.
 
 ## Planned
 
-- Test links to SharePoint and OneDrive files
+- Test links to SharePoint files
 - Test on more versions of Excel
+
 ## Privacy
 
 FormulaJump collects no data and has no online service. It opens another workbook only when you choose a link to it.

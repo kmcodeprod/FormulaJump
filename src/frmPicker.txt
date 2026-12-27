@@ -21,8 +21,12 @@ Private Declare PtrSafe Function GetForegroundWindow Lib "user32" () As LongPtr
 Private Declare PtrSafe Function GetAsyncKeyState Lib "user32" (ByVal vKey As Long) As Integer
 Private Declare PtrSafe Sub Sleep Lib "kernel32" (ByVal ms As Long)
 
-Private Const ROW_H As Single = 16
 Private Const EDGE As Single = 3
+Private Const ROW_PIXELS As Long = 22       ' at 100% scaling
+
+Private ROW_H As Single         ' a whole number of pixels, or Windows draws some lines larger than others
+Private mFontSize As Single
+Private mStart As Long
 
 Private mRows As Collection
 Private mLinks As Long          ' links in the list
@@ -42,10 +46,15 @@ Private mLastRow As Long
 
 ' Returns the link number, -1 for Back, 0 when dismissed.
 Public Function Ask(ByRef labels() As String, ByVal more As Long, ByVal hasBack As Boolean, _
-                    ByVal X As Long, ByVal yTop As Long, ByVal yBottom As Long) As Long
+                    ByVal X As Long, ByVal yTop As Long, ByVal yBottom As Long, ByVal startAt As Long) As Long
     Dim i As Long, y As Single, probe As MSForms.Label
+    Dim dpi As Long
+    dpi = OV_Dpi(Application.hwnd)
+    ROW_H = CLng(ROW_PIXELS * dpi / 96) * 72 / dpi
+    mFontSize = CLng(13 * dpi / 96) * 72 / dpi
     Set mRows = New Collection
     mLinks = UBound(labels)
+    mStart = IIf(startAt >= 1 And startAt <= mLinks, startAt, 1)
     mX = X: mYTop = yTop: mYBottom = yBottom
 
     Set probe = NewLabel("")
@@ -57,6 +66,7 @@ Public Function Ask(ByRef labels() As String, ByVal more As Long, ByVal hasBack 
         If probe.Width + 16 > mWidth Then mWidth = probe.Width + 16
     Next i
     probe.Visible = False
+    mWidth = CLng(mWidth * dpi / 72) * 72 / dpi
     If mWidth > 620 Then mWidth = 620
 
     y = EDGE
@@ -71,15 +81,15 @@ Public Function Ask(ByRef labels() As String, ByVal more As Long, ByVal hasBack 
     mTotal = mLinks
     If hasBack Then
         With NewLabel("")
-            .Move 0, y + 1, mWidth, 0.75
+            .Move 0, y + 0.75, mWidth, 0.75
             .BackColor = RGB(210, 210, 210): .BackStyle = 1
         End With
-        y = y + 3
+        y = y + EDGE
         mTotal = mLinks + 1
         AddRow mTotal, " B    Back", y
         y = y + ROW_H
     End If
-    PlaceNote " Enter: go    Esc: close", y + 1
+    PlaceNote " Enter: go    Esc: close", y
     mHeight = y + ROW_H + EDGE
 
     Me.Caption = "FormulaJump picker"
@@ -97,7 +107,7 @@ End Function
 Private Function NewLabel(ByVal s As String) As MSForms.Label
     Set NewLabel = Me.Controls.Add("Forms.Label.1")
     With NewLabel
-        .Font.Name = "Segoe UI": .Font.Size = 10
+        .Font.Name = "Segoe UI": .Font.Size = mFontSize
         .Caption = s
         .WordWrap = False
         .BackStyle = 0
@@ -108,7 +118,7 @@ Private Sub AddRow(ByVal i As Long, ByVal s As String, ByVal y As Single)
     Dim r As clsRow
     Set r = New clsRow
     Set r.Lbl = NewLabel(s)
-    r.Lbl.Move 1, y, mWidth - 2, ROW_H
+    r.Lbl.Move 0.75, y, mWidth - 1.5, ROW_H
     r.Lbl.BackStyle = 1: r.Lbl.BackColor = vbWhite
     r.Index = i
     Set r.Owner = Me
@@ -117,7 +127,7 @@ End Sub
 
 Private Sub PlaceNote(ByVal s As String, ByVal y As Single)
     With NewLabel(s)
-        .Move 1, y, mWidth - 2, ROW_H
+        .Move 0.75, y, mWidth - 1.5, ROW_H
         .Font.Size = 8: .ForeColor = RGB(110, 110, 110)
     End With
 End Sub
@@ -140,7 +150,7 @@ Private Sub UserForm_Activate()
     If Y + h > area.Bottom Then Y = mYTop - h - 1
     If Y < area.Top Then Y = area.Top
 
-    SelectRow 1
+    SelectRow mStart
     SetWindowPos mHwnd, 0, X, Y, w, h, &H20           ' above the highlights
 
     wasDown = True

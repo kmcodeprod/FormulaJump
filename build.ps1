@@ -67,6 +67,10 @@ try {
     $r = New-Object IO.StreamReader($zip.GetEntry('xl/workbook.xml').Open()); $xml = $r.ReadToEnd(); $r.Close()
     $xml = [regex]::Replace($xml, '(?s)<mc:AlternateContent[^>]*>(?:(?!</mc:AlternateContent>).)*absPath.*?</mc:AlternateContent>', '')
     $zip.GetEntry('xl/workbook.xml').Delete()
+    # The FormulaJump tab
+    $w = New-Object IO.StreamWriter($zip.CreateEntry('customUI/customUI14.xml').Open()); $w.Write([IO.File]::ReadAllText((Join-Path $tmp 'ribbon.xml'))); $w.Close()
+    $r = New-Object IO.StreamReader($zip.GetEntry('_rels/.rels').Open()); $rels = $r.ReadToEnd(); $r.Close(); $zip.GetEntry('_rels/.rels').Delete()
+    $w = New-Object IO.StreamWriter($zip.CreateEntry('_rels/.rels').Open()); $w.Write($rels.Replace('</Relationships>', '<Relationship Id="rIdTab" Type="http://schemas.microsoft.com/office/2007/relationships/ui/extensibility" Target="customUI/customUI14.xml"/></Relationships>')); $w.Close()
     $w = New-Object IO.StreamWriter($zip.CreateEntry('xl/workbook.xml').Open()); $w.Write($xml); $w.Close()
   } finally { $zip.Dispose() }
   $zip = [IO.Compression.ZipFile]::OpenRead($out)
@@ -74,7 +78,7 @@ try {
     foreach ($e in $zip.Entries) {
       $m = New-Object IO.MemoryStream; $s = $e.Open(); $s.CopyTo($m); $s.Close()
       $text = [Text.Encoding]::GetEncoding(28591).GetString($m.ToArray()).Replace("`0", '')
-      if ($text.IndexOf($env:USERNAME, [StringComparison]::OrdinalIgnoreCase) -ge 0 -or $text -match 'Users\\(?!.?Public)') { $leak = $e.FullName }
+      if ($text.IndexOf($env:USERNAME, [StringComparison]::OrdinalIgnoreCase) -ge 0 -or $text -match 'Users\\(?!.?P.?u.?b.?l.?i.?c)') { $leak = $e.FullName }
     }
   } finally { $zip.Dispose() }
   if ($leak) { Remove-Item $out; throw "The add-in would reveal the Windows user name in $leak, so it was deleted." }

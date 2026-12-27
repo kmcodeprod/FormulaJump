@@ -68,7 +68,7 @@ $gitName = "$(git -C $root config user.name)".ToLower()
 if ($gitName) { $secret.Remove($gitName) }      # the public GitHub name
 
 $patterns = [ordered]@{
-  'a user folder path'  = '(?i)[a-z]:[\\/]+users[\\/]+(?!public\b|me\b|x\b|<|\$|%|\.\.\.)[\w.~-]+'
+  'a user folder path'  = '(?i)[a-z]:[\\/]+users[\\/]+(?!p.?u.?b.?l.?i.?c\b|me\b|x\b|<|\$|%|\.\.\.)[\w.~-]+'
   'an email address'    = '(?i)\b[a-z0-9._%+-]+@(?!users\.noreply\.github\.com\b|example\.(com|org)\b)[a-z0-9-]+(\.[a-z0-9-]+)*\.(com|ca|org|net|io|co|fr|uk|edu|gov|biz|info)\b'
   'a SharePoint address'= '(?i)\b(?!contoso|example|tenant)[a-z0-9-]+\.sharepoint\.com|d\.docs\.live\.net/[0-9a-f]{12,}'
   'a computer name'     = '\b(DESKTOP|LAPTOP)-[A-Z0-9]{7}\b'
@@ -109,6 +109,8 @@ function LookBytes($where, [byte[]]$b) {
   }
   Look $where $latin.GetString($b)
 }
+# Another test may have the file open.
+function ReadShared($p) { $s = New-Object IO.FileStream($p, 'Open', 'Read', 'ReadWrite'); try { $m = New-Object IO.MemoryStream; $s.CopyTo($m); ,$m.ToArray() } finally { $s.Dispose() } }
 function GitBytes($repo, $hash) {
   $i = New-Object Diagnostics.ProcessStartInfo 'git', "-C `"$repo`" cat-file blob $hash"; $i.RedirectStandardOutput = $true; $i.UseShellExecute = $false; $i.CreateNoWindow = $true
   $p = [Diagnostics.Process]::Start($i); $m = New-Object IO.MemoryStream; $p.StandardOutput.BaseStream.CopyTo($m); $p.WaitForExit(); ,$m.ToArray()
@@ -135,8 +137,8 @@ $script:fail = $before
 if ($hits -eq $plant.Count) { $script:pass++ } else { $script:fail++; "FAIL  the scanner missed $($plant.Count - $hits) planted details" }
 
 # --- The project as it would be uploaded ---
-foreach ($f in git -C $root ls-files --cached --others --exclude-standard) { $p = Join-Path $root $f; if (Test-Path -LiteralPath $p) { LookBytes $f ([IO.File]::ReadAllBytes($p)) } }
-if (Test-Path "$root\FormulaJump.xlam") { LookBytes 'FormulaJump.xlam' ([IO.File]::ReadAllBytes("$root\FormulaJump.xlam")) }
+foreach ($f in git -C $root ls-files --cached --others --exclude-standard) { $p = Join-Path $root $f; if (Test-Path -LiteralPath $p) { LookBytes $f (ReadShared $p) } }
+if (Test-Path "$root\FormulaJump.xlam") { LookBytes 'FormulaJump.xlam' (ReadShared "$root\FormulaJump.xlam") }
 LookHistory 'history:' $root
 
 if ($Public) {

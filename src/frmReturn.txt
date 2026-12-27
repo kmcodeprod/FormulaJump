@@ -18,31 +18,33 @@ Private WithEvents mClose As MSForms.Label
 
 Public Sub Offer(ByVal text As String, ByVal landed As Range)
     Dim hwnd As LongPtr, r As RECT, area As RECT, k As Double, w As Single, h As Single
-    Dim X As Long, yTop As Long, yBottom As Long, wp As Long, hp As Long, vis As Range, pn As Pane, last As Range
+    Dim X As Long, yTop As Long, yBottom As Long, wp As Long, hp As Long, vis As Range, pn As Pane, fs As Single, dpi As Long
+    dpi = OV_Dpi(Application.hwnd)
+    fs = CLng(13 * dpi / 96) * 72 / dpi               ' a whole number of pixels
 
     Set mGo = Me.Controls.Add("Forms.Label.1")
     With mGo
-        .Font.Name = "Segoe UI": .Font.Size = 10: .WordWrap = False
+        .Font.Name = "Segoe UI": .Font.Size = fs: .WordWrap = False
         .Caption = "  " & ChrW(&H21A9) & "  " & text & "  "
         .AutoSize = True: .AutoSize = False
         .BackStyle = 1: .BackColor = OV_Yellow()
         .ControlTipText = "Go back to where you were (Ctrl+Shift+Backspace)"
-        w = .Width + 4
-        .Move 0, 2, w, 16
+        w = CLng((.Width + 4) * dpi / 72) * 72 / dpi
+        .Move 0, 1.5, w, 16.5
     End With
     Set mClose = Me.Controls.Add("Forms.Label.1")
     With mClose
-        .Font.Name = "Segoe UI": .Font.Size = 10: .TextAlign = 2
+        .Font.Name = "Segoe UI": .Font.Size = fs: .TextAlign = 2
         .Caption = ChrW(&HD7)
         .BackStyle = 1: .BackColor = OV_Yellow()
         .ControlTipText = "Hide this button"
-        .Move w, 2, 16, 16
+        .Move w, 1.5, 16.5, 16.5
     End With
-    w = w + 16: h = 20
+    w = w + 16.5: h = 20.25
     Me.BackColor = OV_Yellow()
 
     ' Under the last visible row of what was jumped to.
-    Set pn = ActiveWindow.ActivePane
+    Set pn = OV_PaneOf(landed.Areas(1))
     Set vis = Application.Intersect(landed.Areas(1), pn.VisibleRange)
     If vis Is Nothing Then Set vis = ActiveCell
     X = pn.PointsToScreenPixelsX(vis.Left)
@@ -69,7 +71,7 @@ Public Sub Offer(ByVal text As String, ByVal landed As Range)
 End Sub
 
 Private Sub mGo_MouseUp(ByVal Button As Integer, ByVal Shift As Integer, ByVal X As Single, ByVal Y As Single)
-    If Button = 1 Then FJ_Back
+    If Button = 1 Then FJ_Return
 End Sub
 
 Private Sub mClose_MouseUp(ByVal Button As Integer, ByVal Shift As Integer, ByVal X As Single, ByVal Y As Single)

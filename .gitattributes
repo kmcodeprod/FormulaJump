@@ -4,3 +4,4 @@
 *.xlam binary
 src/*.txt text eol=crlf
 test/pre-push text eol=lf
+src/*.xml text eol=crlf

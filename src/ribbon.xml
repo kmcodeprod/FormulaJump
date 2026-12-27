@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<customUI xmlns="http://schemas.microsoft.com/office/2009/07/customui" onLoad="FJ_RibbonLoad">
+  <ribbon>
+    <tabs>
+      <tab id="fjTab" label="FormulaJump" insertAfterMso="TabView">
+        <group id="fjMain" label="Double-click a formula to see its links">
+          <toggleButton id="fjOn" size="large" imageMso="TracePrecedents" getLabel="FJ_GetLabel" getPressed="FJ_GetPressed" onAction="FJ_SetPressed" screentip="Turn FormulaJump on or off" supertip="When it is off, double-clicking works as usual in Excel."/>
+        </group>
+        <group id="fjOptions" label="Options">
+          <checkBox id="fjHighlight" label="Highlight each link" getPressed="FJ_GetPressed" onAction="FJ_SetPressed" screentip="Highlight each link" supertip="Shows the link in yellow in the formula bar and in the sheet as you move through the list. Nothing in the workbook changes."/>
+          <checkBox id="fjReopen" label="Show the list again after Return" getPressed="FJ_GetPressed" onAction="FJ_SetPressed" screentip="Show the list again after Return" supertip="Go through several links without double-clicking each time."/>
+        </group>
+      </tab>
+    </tabs>
+  </ribbon>
+</customUI>

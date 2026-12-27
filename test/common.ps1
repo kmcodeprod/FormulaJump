@@ -21,6 +21,7 @@ public static class N {
  [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out R r);
  [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
  [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+ [DllImport("user32.dll")] public static extern int GetDpiForWindow(IntPtr h);
  [StructLayout(LayoutKind.Sequential)] public struct LI { public int cb; public int t; }
  [DllImport("user32.dll")] static extern bool GetLastInputInfo(ref LI l);
  public static double IdleSeconds(){ var l=new LI(); l.cb=8; GetLastInputInfo(ref l); return unchecked(Environment.TickCount-l.t)/1000.0; }
@@ -35,7 +36,15 @@ public static class N {
  public static void Click(IntPtr h,int x,int y){ var l=At(h,x,y); PostMessage(h,0x200,IntPtr.Zero,l); PostMessage(h,0x201,(IntPtr)1,l); PostMessage(h,0x202,IntPtr.Zero,l); }
  public static void Key(IntPtr h,int k){ PostMessage(h,0x100,(IntPtr)k,(IntPtr)1); PostMessage(h,0x101,(IntPtr)k,(IntPtr)unchecked((int)0xC0000001)); }
  public static R Rect(IntPtr h){ R r; GetWindowRect(h,out r); return r; }
- public static void Screen(IntPtr h,string f,int maxH){ R r=Rect(h); int H=Math.Min(maxH,r.B-r.T); using(var b=new Bitmap(r.Rt-r.L,H)){ using(var g=Graphics.FromImage(b)) g.CopyFromScreen(r.L,r.T,0,0,b.Size); b.Save(f);} }
+ [DllImport("user32.dll")] static extern bool PrintWindow(IntPtr h, IntPtr dc, int flags);
+ public static Bitmap Own(IntPtr h){ R r=Rect(h); var b=new Bitmap(Math.Max(1,r.Rt-r.L),Math.Max(1,r.B-r.T)); using(var g=Graphics.FromImage(b)){ var dc=g.GetHdc(); PrintWindow(h,dc,2); g.ReleaseHdc(dc); } return b; }
+ public static void Paste(string f,object[] a,int h,int x,int y){ Bitmap b; using(var s=Image.FromFile(f)) b=new Bitmap(s); for(int k=0;k<a.Length;k++){ int i=x+k/h,j=y+k%h; if(i>=0&&j>=0&&i<b.Width&&j<b.Height) b.SetPixel(i,j,Color.FromArgb((int)(0xFF000000|(uint)(Convert.ToInt32(a[k])&0xFFFFFF)))); } b.Save(f); b.Dispose(); }
+ // Pictures only the windows of the test Excel, even behind others. It never copies the screen, which could show private things.
+ public static void Screen(IntPtr h,string f,int maxH){ int pid; GetWindowThreadProcessId(h,out pid); R r=Rect(h); int H=Math.Min(maxH,r.B-r.T); IntPtr bar=Child(h,"EXCEL<"); int under=bar==IntPtr.Zero?0:Rect(bar).B-3;
+  using(var b=new Bitmap(r.Rt-r.L,H)){ using(var g=Graphics.FromImage(b)){ using(var m=Own(h)) g.DrawImageUnscaled(m,0,0); var w=Tops(pid); w.Reverse();
+   foreach(var x in w){ if(x==h||!Txt(x).StartsWith("FormulaJump")) continue; R q=Rect(x);
+    if(Cls(x)=="Static"&&q.T>under){ using(var y=new SolidBrush(Color.FromArgb(64,255,222,64))) g.FillRectangle(y,q.L-r.L,q.T-r.T,q.Rt-q.L,q.B-q.T); using(var p=new Pen(Color.FromArgb(230,126,0),2)) g.DrawRectangle(p,q.L-r.L+1,q.T-r.T+1,q.Rt-q.L-2,q.B-q.T-2); }
+    else if(Cls(x)!="Static") using(var o=Own(x)) g.DrawImageUnscaled(o,q.L-r.L,q.T-r.T); } } b.Save(f);} }
 }
 "@
 # Outside the project, because OneDrive locks files while it syncs them.
@@ -54,6 +63,12 @@ function New-TestExcel($seconds=55){
   $script:guard=Start-Guard $script:id $seconds
   $xl.DisplayAlerts=$false
 }
+# A picture of the test Excel with everything FormulaJump draws on it.
+function Shot($file,$maxH=620){ $h=[IntPtr]$xl.Hwnd; [N]::Screen($h,$file,$maxH); $bar=[N]::Child($h,'EXCEL<'); if($bar -eq [IntPtr]::Zero){return}
+  foreach($o in [N]::Tops($id)){ if([N]::Txt($o) -eq 'FormulaJumpOverlay' -and [N]::Rect($o).T -lt [N]::Rect($bar).B-3){ $d=FJ 'OV_Test_Drawing'; if($d){ [N]::Paste($file,[object[]]$d,[N]::Rect($o).B-[N]::Rect($o).T,[N]::Rect($o).L-[N]::Rect($h).L,[N]::Rect($o).T-[N]::Rect($h).T) } } } }
+
+# Tests use the standard choices and never change the ones the user made on the FormulaJump tab.
+function Open-AddIn { [void]$xl.Workbooks.Open($xlam); [void]$xl.Run("'FormulaJump.xlam'!FJ_Test_Defaults") }
 function Close-TestExcel {
   try { foreach($o in @($xl.Workbooks)){ $o.Saved=$true }; $xl.Quit() } catch {}
   [void][Runtime.InteropServices.Marshal]::ReleaseComObject($xl)

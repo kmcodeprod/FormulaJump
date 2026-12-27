@@ -26,15 +26,23 @@ Private mFormula As String
 Private mHistory As Collection     ' each item: from book, sheet, address, to book, sheet, address
 Private mEvents As clsAppEvents
 Private mReturnShown As Boolean
+Private mBusy As Boolean
+Private mReopenAt As Long          ' the line that was chosen in the list just returned to
+Private mRibbon As Object
+Private mOn As Boolean, mHighlight As Boolean, mReopen As Boolean     ' the choices on the FormulaJump tab
+Private mLoaded As Boolean
+Private mTesting As Boolean                                          ' tests must not change the user's choices
 
 ' ---------- start / stop ----------
 
 Public Sub FJ_Start()
+    LoadChoices
+    If Not mOn Then Exit Sub                ' off: nothing runs until it is switched on again
     Set mEvents = New clsAppEvents
     Set mEvents.App = Application
     If mHistory Is Nothing Then Set mHistory = New Collection
     OV_Sweep
-    Application.OnKey "^+{BACKSPACE}", "'" & Replace(ThisWorkbook.Name, "'", "''") & "'!FJ_Back"
+    Application.OnKey "^+{BACKSPACE}", "'" & Replace(ThisWorkbook.Name, "'", "''") & "'!FJ_Return"
 End Sub
 
 Public Sub FJ_Stop()
@@ -45,33 +53,105 @@ Public Sub FJ_Stop()
     Application.OnKey "^+{BACKSPACE}"
 End Sub
 
+' ---------- the FormulaJump tab ----------
+
+' Excel may draw the tab before or after the add-in starts, so both load the choices.
+Private Sub LoadChoices()
+    If mLoaded Then Exit Sub
+    mLoaded = True
+    mOn = GetSetting(APP_TITLE, "Options", "On", "1") = "1"
+    mHighlight = GetSetting(APP_TITLE, "Options", "Highlight", "1") = "1"
+    mReopen = GetSetting(APP_TITLE, "Options", "Reopen", "1") = "1"
+End Sub
+
+Public Sub FJ_RibbonLoad(ByVal ribbon As Object)
+    Set mRibbon = ribbon
+End Sub
+
+Public Sub FJ_GetPressed(ByVal control As Object, ByRef value As Variant)
+    LoadChoices
+    Select Case control.ID
+        Case "fjOn": value = mOn
+        Case "fjHighlight": value = mHighlight
+        Case "fjReopen": value = mReopen
+    End Select
+End Sub
+
+Public Sub FJ_GetLabel(ByVal control As Object, ByRef value As Variant)
+    LoadChoices
+    value = "FormulaJump is " & IIf(mOn, "on", "off")
+End Sub
+
+Public Sub FJ_SetPressed(ByVal control As Object, ByVal pressed As Boolean)
+    FJ_Choose Mid$(control.ID, 3), pressed
+End Sub
+
+Public Sub FJ_Choose(ByVal choice As String, ByVal yes As Boolean)
+    Select Case choice
+        Case "On": mOn = yes
+        Case "Highlight": mHighlight = yes
+        Case "Reopen": mReopen = yes
+    End Select
+    ' Kept in the user's own Windows settings, never in a workbook.
+    If Not mTesting Then SaveSetting APP_TITLE, "Options", choice, IIf(yes, "1", "0")
+    If choice = "On" Then
+        FJ_Stop
+        Set mHistory = New Collection
+        FJ_Start
+    End If
+    If Not mRibbon Is Nothing Then mRibbon.Invalidate
+End Sub
+
 ' ---------- called on double-click ----------
 
 ' Returns True when the double-click was handled here.
 Public Function FJ_HandleDoubleClick(ByVal cell As Range) As Boolean
+    If mBusy Then FJ_HandleDoubleClick = True: Exit Function
+    FJ_HandleDoubleClick = OpenLinks(cell, 1, False)
+End Function
+
+' Shows the links of a cell and goes to the chosen one. reopened: after Return, so only show the list.
+Private Function OpenLinks(ByVal cell As Range, ByVal startAt As Long, ByVal reopened As Boolean) As Boolean
     Dim choice As Long, problem As String
     On Error GoTo Fail
     If Not cell.HasFormula Then Exit Function
+    mBusy = True
     CollectLinks cell
-    If mCount = 0 Then Exit Function
-    FJ_HandleDoubleClick = True
-    FJ_HideReturn
-    If mCount = 1 Then
-        choice = 1
-    Else
-        choice = AskWhichLink(cell)
+    If mCount > 0 And Not (reopened And mCount = 1) Then
+        OpenLinks = True
+        FJ_HideReturn
+        ' Back belongs to the last jump. Starting from an unrelated cell begins afresh.
+        If Not CameFromJump(cell) Then Set mHistory = New Collection
+        If mCount = 1 Then
+            choice = 1
+        Else
+            choice = AskWhichLink(cell, startAt)
+        End If
+        If choice > 0 Then GoToLink choice
+        If choice = -1 Then FJ_Return
+        If choice = 0 And reopened And mHistory.Count > 0 Then ShowReturn cell
     End If
-    If choice > 0 Then GoToLink choice
-    If choice = -1 Then FJ_Back
     ForgetLinks
+    mBusy = False
     Exit Function
 Fail:
     problem = Err.Description
     OV_Close
     ForgetLinks
+    mBusy = False
     MsgBox "Could not read the links in this formula." & vbLf & problem, vbExclamation, APP_TITLE
 End Function
 
+' True when the last jump landed on this cell.
+Private Function CameFromJump(ByVal cell As Range) As Boolean
+    Dim h As Variant
+    On Error Resume Next
+    If mHistory.Count = 0 Then Exit Function
+    h = mHistory(mHistory.Count)
+    If h(3) = cell.Worksheet.Parent.Name And h(4) = cell.Worksheet.Name Then
+        CameFromJump = Not Application.Intersect(cell, cell.Worksheet.Range(h(5))) Is Nothing
+    End If
+End Function
 ' Keep no hold on the user's workbooks once the jump is done.
 Private Sub ForgetLinks()
     Erase mLinks
@@ -80,7 +160,7 @@ Private Sub ForgetLinks()
 End Sub
 
 ' Shows the list under the cell. Returns the link number, -1 for Back, 0 for nothing.
-Private Function AskWhichLink(ByVal cell As Range) As Long
+Private Function AskWhichLink(ByVal cell As Range, ByVal startAt As Long) As Long
     Dim labels() As String, n As Long, i As Long, x As Long, yTop As Long, yBottom As Long, t As Single
     Dim f As frmPicker, problem As String
 
@@ -98,15 +178,16 @@ Private Function AskWhichLink(ByVal cell As Range) As Long
         If Abs(Timer - t) > 1 Then Exit Do
     Loop
 
-    With ActiveWindow.ActivePane
+    With OV_PaneOf(cell)
         x = .PointsToScreenPixelsX(cell.Left)
         yTop = .PointsToScreenPixelsY(cell.Top)
         yBottom = .PointsToScreenPixelsY(cell.Top + cell.MergeArea.Height)
     End With
 
     On Error GoTo Failed
+    If mHighlight Then OV_Prepare mFormula
     Set f = New frmPicker
-    AskWhichLink = f.Ask(labels, mCount - n, mHistory.Count > 0, x, yTop, yBottom)
+    AskWhichLink = f.Ask(labels, mCount - n, mHistory.Count > 0, x, yTop, yBottom, startAt)
     OV_Close
     Unload f
     Exit Function
@@ -120,6 +201,7 @@ End Function
 ' Called while the user moves through the list.
 Public Sub FJ_Preview(ByVal i As Long)
     On Error Resume Next
+    If Not mHighlight Then Exit Sub
     If i >= 1 And i <= mCount Then
         OV_ShowFormula mFormula, mLinks(i).Pos
         OV_ClearCells
@@ -145,7 +227,7 @@ Private Sub GoToLink(ByVal i As Long)
     End If
     If rng Is Nothing Then Exit Sub
     If JumpTo(rng) Then
-        mHistory.Add Array(book0, sheet0, addr0, rng.Worksheet.Parent.Name, rng.Worksheet.Name, rng.Address)
+        mHistory.Add Array(book0, sheet0, addr0, rng.Worksheet.Parent.Name, rng.Worksheet.Name, rng.Address, i)
         If mHistory.Count > MAX_HISTORY Then mHistory.Remove 1
         ShowReturn rng
     End If
@@ -219,22 +301,36 @@ Private Function SamePath(ByVal a As String, ByVal b As String) As Boolean
     SamePath = (pa(UBound(pa)) = pb(UBound(pb))) And (pa(UBound(pa) - 1) = pb(UBound(pb) - 1))
 End Function
 
+' The Return button, the shortcut and Back in the list: go back, then show the same list again.
+Public Sub FJ_Return()
+    FJ_Back
+    ' Excel runs this as soon as the button has closed.
+    If mReopenAt > 0 And mReopen Then Application.OnTime Now, "'" & Replace(ThisWorkbook.Name, "'", "''") & "'!FJ_Reopen"
+End Sub
+
+Public Sub FJ_Reopen()
+    Dim n As Long
+    n = mReopenAt
+    mReopenAt = 0
+    If mBusy Or n = 0 Or Not mOn Then Exit Sub
+    If TypeName(Selection) = "Range" Then OpenLinks ActiveCell, n, True
+End Sub
+
 Public Sub FJ_Back()
-    Dim h As Variant, prev As Variant, target As Range
+    Dim h As Variant, target As Range
     On Error GoTo Fail
     FJ_HideReturn
+    mReopenAt = 0
     If mHistory Is Nothing Then Exit Sub
     If mHistory.Count = 0 Then Exit Sub
     h = mHistory(mHistory.Count)
     mHistory.Remove mHistory.Count
     Set target = Workbooks(h(0)).Worksheets(h(1)).Range(h(2))
     Application.Goto target
+    mReopenAt = h(6)
     ' Still part-way through a chain of jumps? Offer the next step back.
     If mHistory.Count > 0 Then
-        prev = mHistory(mHistory.Count)
-        If prev(3) = h(0) And prev(4) = h(1) Then
-            If Not Application.Intersect(target, target.Worksheet.Range(prev(5))) Is Nothing Then ShowReturn target
-        End If
+        If CameFromJump(target) Then ShowReturn target
     End If
     Exit Sub
 Fail:
@@ -917,6 +1013,24 @@ Public Function FJ_Test_Go(ByVal cell As Range, ByVal i As Long) As String
     CollectLinks cell
     GoToLink i
     FJ_Test_Go = FJ_Test_Where()
+End Function
+
+' Standard choices for tests, whatever the user has chosen on the tab.
+Public Sub FJ_Test_Defaults()
+    mTesting = True: mLoaded = True
+    FJ_Stop
+    mOn = True: mHighlight = True: mReopen = True
+    FJ_Start
+End Sub
+
+Public Function FJ_Test_ShowTab() As Boolean
+    If mRibbon Is Nothing Then Exit Function          ' Excel has not drawn it yet
+    mRibbon.ActivateTab "fjTab"
+    FJ_Test_ShowTab = True
+End Function
+
+Public Function FJ_Test_Choices() As String
+    FJ_Test_Choices = "On=" & mOn & " Highlight=" & mHighlight & " Reopen=" & mReopen & " listening=" & Not (mEvents Is Nothing)
 End Function
 
 Public Function FJ_Test_Where() As String
