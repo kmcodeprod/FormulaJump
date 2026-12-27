@@ -20,6 +20,10 @@ public static class N {
  [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h, int m, IntPtr w, IntPtr l);
  [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out R r);
  [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
+ [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+ [StructLayout(LayoutKind.Sequential)] public struct LI { public int cb; public int t; }
+ [DllImport("user32.dll")] static extern bool GetLastInputInfo(ref LI l);
+ public static double IdleSeconds(){ var l=new LI(); l.cb=8; GetLastInputInfo(ref l); return unchecked(Environment.TickCount-l.t)/1000.0; }
  public static string Cls(IntPtr h){ var s=new StringBuilder(200); GetClassName(h,s,200); return s.ToString(); }
  public static string Txt(IntPtr h){ var s=new StringBuilder(1000); GetWindowText(h,s,1000); return s.ToString(); }
  public static List<IntPtr> Tops(int pid){ var o=new List<IntPtr>(); EnumWindows((h,l)=>{int p; GetWindowThreadProcessId(h,out p); if(p==pid&&IsWindowVisible(h))o.Add(h); return true;},IntPtr.Zero); return o; }
@@ -34,7 +38,8 @@ public static class N {
  public static void Screen(IntPtr h,string f,int maxH){ R r=Rect(h); int H=Math.Min(maxH,r.B-r.T); using(var b=new Bitmap(r.Rt-r.L,H)){ using(var g=Graphics.FromImage(b)) g.CopyFromScreen(r.L,r.T,0,0,b.Size); b.Save(f);} }
 }
 "@
-$files="$PSScriptRoot\files"; if(-not (Test-Path $files)){ [void](New-Item -ItemType Directory $files) }
+# Outside the project, because OneDrive locks files while it syncs them.
+$files=Join-Path ([IO.Path]::GetTempPath()) "FormulaJump-tests"; if(-not (Test-Path $files)){ [void](New-Item -ItemType Directory $files) }
 
 # A second process that reads and closes any message box, so a test can never hang.
 function Start-Guard($id,$seconds){
@@ -58,6 +63,8 @@ function Close-TestExcel {
   if(Test-Path $guard.Log){ Remove-Item $guard.Log }
 }
 function FJ($name){ $a=$args; if($a.Count -eq 0){ $xl.Run("'FormulaJump.xlam'!$name") } elseif($a.Count -eq 1){ $xl.Run("'FormulaJump.xlam'!$name",$a[0]) } else { $xl.Run("'FormulaJump.xlam'!$name",$a[0],$a[1]) } }
+# On-screen tests take the keyboard focus, so wait until the person at the PC pauses.
+function Wait-ForPause($seconds=4,$max=20){ $end=(Get-Date).AddSeconds($max); while((Get-Date) -lt $end){ if([N]::IdleSeconds() -ge $seconds){ return $true }; Start-Sleep -Milliseconds 300 }; $false }
 $script:fail=0; $script:pass=0
 function Check($name,$got,$want){ if("$got" -ceq "$want"){ $script:pass++ } else { $script:fail++; "FAIL  $name`n      got:  $got`n      want: $want" } }
 function Summary($n){ "$n`: $script:pass passed, $script:fail failed" }

@@ -146,7 +146,7 @@ Private Sub UserForm_Activate()
     wasDown = True
     Do Until mDone
         DoEvents
-        Sleep 10
+        Sleep 15
         down = ((GetAsyncKeyState(1) Or GetAsyncKeyState(2)) And &H8000) <> 0
         If down And Not wasDown Then                  ' a click outside closes the list
             GetCursorPos p

@@ -16,11 +16,33 @@ FormulaJump is an Excel add-in (VBA, `.xlam`). Double-click a formula cell, see 
 
 Moving the selection, scrolling and switching sheets are allowed. When a source workbook is opened, Excel itself may refresh linked values, as it does when the user opens that file by hand.
 
+## Rule 2: nothing personal goes to GitHub
+
+**No personal information and no information about the computer may be published**: not in the code, the add-in file, screenshots, test files, commit messages, releases, issues or pull requests.
+
+- This covers names, emails, employer and client names, user names, computer names, file paths, network details, account ids and keys. Use made-up names and numbers in examples.
+- `test/privacy.ps1` must pass before every push, and `test/privacy.ps1 -Public` must pass after every push or release. Never weaken it, and never write the private details it looks for into a file that gets uploaded.
+- It can't read pictures. Look at every screenshot before adding it, and crop out title bars, account pictures and other windows.
+- Build the add-in only with `build.ps1`, which removes the details Excel stores in the file. Never publish one saved by hand.
+- Commit with the GitHub private address and in UTC (`TZ=UTC0 git commit`), so the time zone doesn't show.
+- `.git/hooks/pre-push` runs the privacy test and blocks the push if it fails. A new copy of the project needs it again: copy `test/pre-push` there. Extra private words go in `.git/private-words.txt`, which is never uploaded.
+- If something does leak, tell the user at once. Deleting it in a new commit isn't enough, because the old version stays in the history.
+
+## Rule 3: Excel must stay fast
+
+**Workbooks must not get slower because of FormulaJump.** Consider speed in every change, not afterwards.
+
+- Do nothing while the user works normally: no timers, no background loops, no recalculation, no scanning of sheets or workbooks. Only a double-click may start work.
+- The only event that is always on is the double-click. Anything else is on only while the Return button shows.
+- Read only the cells the formula links to. Never loop over cells, and never read a whole range to show a count.
+- Limit work that could be slow, such as `LOOKUP_SECONDS` for exact lookup cells.
+- Release everything afterwards: windows, graphics and links to the user's cells.
+- `test/speed.ps1` compares Excel with FormulaJump on and off. It must pass for every change to `src`. Never raise a limit to make a change pass. Tell the user the before and after numbers when they change noticeably.
+
 ## Working on it
 
 - Code is in `src`. `build.ps1` creates `FormulaJump.xlam`. VBA needs Windows (CRLF) line endings.
-- Tests: `test/viewonly.ps1` (nothing changes), `test/test.ps1` (reading formulas), `test/make-workbook.ps1` (creates the test workbook and checks every formula), `test/ui.ps1` (real double-clicks and screenshots).
-- Run `test/ui.ps1` by itself: it needs the keyboard focus. The other tests can run at the same time.
+- Tests: `test/viewonly.ps1` (nothing changes), `test/test.ps1` (reading formulas), `test/make-workbook.ps1` (creates the test workbook and checks every formula), `test/ui.ps1` (real double-clicks and screenshots), `test/privacy.ps1` (rule 2), `test/speed.ps1` (rule 3).
+- Run `test/ui.ps1` and `test/speed.ps1` by themselves: the first needs the keyboard focus, the second a quiet PC. The other tests can run at the same time.
 - Run tests in their own Excel instance. Never touch an Excel window the user has open.
-- Keep names, emails, employer details and real file paths out of the repository and the add-in file.
 - The public project is https://github.com/kmcodeprod/FormulaJump. Ask before publishing a release.

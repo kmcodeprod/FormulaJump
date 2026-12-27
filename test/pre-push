@@ -1,0 +1,3 @@
+#!/bin/sh
+# Rule 2: stop the upload if anything personal would go to GitHub. Copy this file to .git/hooks/pre-push.
+powershell -NoProfile -ExecutionPolicy Bypass -File test/privacy.ps1 || { echo "Push blocked: the privacy check failed."; exit 1; }

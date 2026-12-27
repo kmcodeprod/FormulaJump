@@ -8,6 +8,7 @@ Private Declare PtrSafe Function GetAsyncKeyState Lib "user32" (ByVal vKey As Lo
 Private Const APP_TITLE As String = "FormulaJump"
 Private Const MAX_ITEMS As Long = 30
 Private Const MAX_HISTORY As Long = 50
+Private Const LOOKUP_SECONDS As Single = 0.25   ' stop looking for exact lookup cells after this long
 
 Private Type TLink
     Label As String
@@ -38,8 +39,8 @@ End Sub
 
 Public Sub FJ_Stop()
     On Error Resume Next
-    Set mEvents = Nothing
     FJ_HideReturn
+    Set mEvents = Nothing
     OV_Close
     Application.OnKey "^+{BACKSPACE}"
 End Sub
@@ -48,7 +49,7 @@ End Sub
 
 ' Returns True when the double-click was handled here.
 Public Function FJ_HandleDoubleClick(ByVal cell As Range) As Boolean
-    Dim choice As Long
+    Dim choice As Long, problem As String
     On Error GoTo Fail
     If Not cell.HasFormula Then Exit Function
     CollectLinks cell
@@ -62,11 +63,21 @@ Public Function FJ_HandleDoubleClick(ByVal cell As Range) As Boolean
     End If
     If choice > 0 Then GoToLink choice
     If choice = -1 Then FJ_Back
+    ForgetLinks
     Exit Function
 Fail:
+    problem = Err.Description
     OV_Close
-    MsgBox "Could not read the links in this formula." & vbLf & Err.Description, vbExclamation, APP_TITLE
+    ForgetLinks
+    MsgBox "Could not read the links in this formula." & vbLf & problem, vbExclamation, APP_TITLE
 End Function
+
+' Keep no hold on the user's workbooks once the jump is done.
+Private Sub ForgetLinks()
+    Erase mLinks
+    mCount = 0
+    mFormula = vbNullString
+End Sub
 
 ' Shows the list under the cell. Returns the link number, -1 for Back, 0 for nothing.
 Private Function AskWhichLink(ByVal cell As Range) As Long
@@ -244,6 +255,7 @@ Private Sub ShowReturn(ByVal landed As Range)
     End If
     frmReturn.Offer "Return to " & place, landed
     mReturnShown = True
+    If Not mEvents Is Nothing Then Set mEvents.Moves = Application
     Exit Sub
 Fail:
     FJ_HideReturn           ' the button is a convenience: the shortcut still works
@@ -253,26 +265,37 @@ Public Sub FJ_HideReturn()
     If Not mReturnShown Then Exit Sub
     mReturnShown = False
     On Error Resume Next
+    If Not mEvents Is Nothing Then Set mEvents.Moves = Nothing
     Unload frmReturn
 End Sub
 
 ' ---------- finding the links in a formula ----------
 
 Private Sub CollectLinks(ByVal cell As Range)
-    Dim tok As Variant, seen As Object, lk As TLink, found As Boolean
+    Dim tok As Variant, seen As Object, known As Object, lk As TLink, found As Boolean, pos As String, t As Single, slow As Boolean
     mCount = 0
     ReDim mLinks(1 To 1)
     Set seen = CreateObject("Scripting.Dictionary")
     seen.CompareMode = vbTextCompare
+    Set known = CreateObject("Scripting.Dictionary")      ' the same text is worked out only once
+    t = Timer
     mFormula = FormulaText(cell)
     For Each tok In ExtractRefs(mFormula)
-        If tok(3) Then
-            found = ResolveLookup(CStr(tok(0)), cell, lk)
+        pos = tok(1) & "," & tok(2)
+        If known.Exists(tok(0)) Then
+            found = False
+            If known(tok(0)) > 0 Then mLinks(known(tok(0))).Pos = mLinks(known(tok(0))).Pos & ";" & pos
+        ElseIf tok(3) Then
+            found = False
+            If Not slow Then found = ResolveLookup(CStr(tok(0)), cell, lk)
+            If Abs(Timer - t) > LOOKUP_SECONDS Then slow = True
+            If Not found Then known.Add tok(0), 0
         Else
             found = ResolveLink(CStr(tok(0)), cell, lk)
+            If Not found Then known.Add tok(0), 0
         End If
         If found Then
-            lk.Pos = tok(1) & "," & tok(2)
+            lk.Pos = pos
             If seen.Exists(lk.Label) Then
                 mLinks(seen(lk.Label)).Pos = mLinks(seen(lk.Label)).Pos & ";" & lk.Pos
             Else
@@ -281,6 +304,7 @@ Private Sub CollectLinks(ByVal cell As Range)
                 ReDim Preserve mLinks(1 To mCount)
                 mLinks(mCount) = lk
             End If
+            known.Add tok(0), seen(lk.Label)
         End If
     Next tok
 End Sub

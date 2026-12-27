@@ -2,6 +2,7 @@
 param([switch]$EditInCell)   # test with "Allow editing directly in cells" turned on
 . "$PSScriptRoot\common.ps1"
 [void][N]::SetProcessDpiAwarenessContext([IntPtr](-4))
+if(-not (Wait-ForPause)){ 'NOT RUN: someone is using this PC. Try again when it is free.'; exit 2 }
 New-TestExcel 58; $was=$null
 try {
   $was=$xl.EditDirectlyInCell; if($EditInCell){ $xl.EditDirectlyInCell=$true }

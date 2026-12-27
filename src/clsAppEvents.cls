@@ -8,7 +8,8 @@ Attribute VB_Creatable = False
 Attribute VB_PredeclaredId = False
 Attribute VB_Exposed = False
 Option Explicit
-Public WithEvents App As Application
+Public WithEvents App As Application        ' always on: only double-clicks
+Public WithEvents Moves As Application      ' on only while the Return button shows, so it never slows normal work
 
 Private Sub App_SheetBeforeDoubleClick(ByVal Sh As Object, ByVal Target As Range, Cancel As Boolean)
     If Cancel Then Exit Sub                ' the workbook already handles this double-click
@@ -16,26 +17,26 @@ Private Sub App_SheetBeforeDoubleClick(ByVal Sh As Object, ByVal Target As Range
 End Sub
 
 ' The Return button belongs to the cell just jumped to, so it goes when the user moves on.
-Private Sub App_SheetSelectionChange(ByVal Sh As Object, ByVal Target As Range)
+Private Sub Moves_SheetSelectionChange(ByVal Sh As Object, ByVal Target As Range)
     FJ_HideReturn
 End Sub
 
-Private Sub App_SheetActivate(ByVal Sh As Object)
+Private Sub Moves_SheetActivate(ByVal Sh As Object)
     FJ_HideReturn
 End Sub
 
-Private Sub App_SheetChange(ByVal Sh As Object, ByVal Target As Range)
+Private Sub Moves_SheetChange(ByVal Sh As Object, ByVal Target As Range)
     FJ_HideReturn
 End Sub
 
-Private Sub App_WindowDeactivate(ByVal Wb As Workbook, ByVal Wn As Window)
+Private Sub Moves_WindowDeactivate(ByVal Wb As Workbook, ByVal Wn As Window)
     FJ_HideReturn
 End Sub
 
-Private Sub App_WindowResize(ByVal Wb As Workbook, ByVal Wn As Window)
+Private Sub Moves_WindowResize(ByVal Wb As Workbook, ByVal Wn As Window)
     FJ_HideReturn
 End Sub
 
-Private Sub App_WorkbookBeforeClose(ByVal Wb As Workbook, Cancel As Boolean)
+Private Sub Moves_WorkbookBeforeClose(ByVal Wb As Workbook, Cancel As Boolean)
     FJ_HideReturn
 End Sub

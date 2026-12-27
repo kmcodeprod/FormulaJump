@@ -63,10 +63,15 @@ On a work computer, your IT team may need to allow add-ins.
    If you want to edit cells by double-clicking again, tick **Allow editing directly in cells** under **File > Options > Advanced**.
 3. To remove it completely, close Excel and delete `FormulaJump.xlam` from `%APPDATA%\Microsoft\AddIns`.
 
+## It doesn't slow Excel down
+
+FormulaJump does nothing until you double-click a cell. It has no timers or background work and never recalculates your workbook. A test compares Excel with the add-in on and off, covering large recalculations and macros that change thousands of cells.
+
 ## Known limits
 
 - Double-clicking a formula that has links no longer edits the cell. Press **F2** to edit.
 - The exact cell of a lookup isn't listed when its source workbook is closed, or when the lookup uses a custom function.
+- In a formula with many slow lookups, only the exact cells found in the first quarter of a second are listed.
 - The Return button goes away when you select another cell, and doesn't follow the cell when you scroll. **Ctrl+Shift+Backspace** still works.
 - Links to files on SharePoint or OneDrive haven't been tested yet.
 - Excel may clear its Undo history when a linked workbook is opened. Jumping within open workbooks keeps it.
@@ -84,7 +89,7 @@ FormulaJump collects no data and has no online service. It opens another workboo
 
 Found a bug or have an idea? [Open an issue](https://github.com/kmcodeprod/FormulaJump/issues). Please don't attach confidential workbooks. A made-up formula that shows the problem is enough.
 
-To change the code, fork this repository and open a pull request. The code is in `src`. `build.ps1` builds the add-in, `test/viewonly.ps1` proves nothing in a workbook changes, `test/test.ps1` checks how formulas are read, and `test/ui.ps1` tests real double-clicks. Changes that let the add-in edit a workbook won't be accepted. Building needs **Trust access to the VBA project object model** turned on in Excel's Trust Center. Turn it off again when you're done.
+To change the code, fork this repository and open a pull request. The code is in `src`. `build.ps1` builds the add-in, `test/viewonly.ps1` proves nothing in a workbook changes, `test/test.ps1` checks how formulas are read, `test/ui.ps1` tests real double-clicks, `test/speed.ps1` checks that Excel stays fast, and `test/privacy.ps1` checks that no personal details are published. Changes that let the add-in edit a workbook won't be accepted. Building needs **Trust access to the VBA project object model** turned on in Excel's Trust Center. Turn it off again when you're done.
 
 ## Licence
 
