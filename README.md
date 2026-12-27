@@ -39,6 +39,7 @@ This one has an XLOOKUP inside a SUMIFS inside an IF. The list shows which rows 
 ### The FormulaJump tab
 
 ![The FormulaJump tab](docs/tab.png)
+
 It works with:
 
 - cells and ranges on the same sheet or other sheets
