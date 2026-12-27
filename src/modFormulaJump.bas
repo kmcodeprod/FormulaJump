@@ -17,11 +17,13 @@ Private Type TLink
     FilePath As String
     SheetName As String
     RefText As String      ' cell address or defined name in the closed workbook
+    IsOutput As Boolean    ' not in the formula itself: the cell a lookup picked
     Pos As String          ' where it appears in the formula: "start,length;start,length"
 End Type
 
 Private mLinks() As TLink
 Private mCount As Long
+Private mFirstOutput As Long       ' the first lookup output in the list, 0 when there is none
 Private mFormula As String
 Private mHistory As Collection     ' each item: from book, sheet, address, to book, sheet, address
 Private mEvents As clsAppEvents
@@ -155,7 +157,7 @@ End Function
 ' Keep no hold on the user's workbooks once the jump is done.
 Private Sub ForgetLinks()
     Erase mLinks
-    mCount = 0
+    mCount = 0: mFirstOutput = 0
     mFormula = vbNullString
 End Sub
 
@@ -187,7 +189,7 @@ Private Function AskWhichLink(ByVal cell As Range, ByVal startAt As Long) As Lon
     On Error GoTo Failed
     If mHighlight Then OV_Prepare mFormula
     Set f = New frmPicker
-    AskWhichLink = f.Ask(labels, mCount - n, mHistory.Count > 0, x, yTop, yBottom, startAt)
+    AskWhichLink = f.Ask(labels, mCount - n, mFirstOutput, mHistory.Count > 0, x, yTop, yBottom, startAt)
     OV_Close
     Unload f
     Exit Function
@@ -403,6 +405,32 @@ Private Sub CollectLinks(ByVal cell As Range)
             known.Add tok(0), seen(lk.Label)
         End If
     Next tok
+    OutputsLast
+End Sub
+
+' The formula's own links come first, then the cells its lookups picked.
+' In a very long list the outputs move up, so they stay among the lines that are shown.
+Private Sub OutputsLast()
+    Dim a() As TLink, i As Long, n As Long, outs As Long, own As Long, room As Long, pass As Long, k As Long
+    mFirstOutput = 0
+    For i = 1 To mCount
+        If mLinks(i).IsOutput Then outs = outs + 1
+    Next i
+    If outs = 0 Then Exit Sub
+    own = mCount - outs
+    room = MAX_ITEMS - IIf(outs > MAX_ITEMS \ 2, MAX_ITEMS \ 2, outs)
+    ReDim a(1 To mCount)
+    For pass = 1 To 3                   ' own links that fit, outputs, own links that don't
+        k = 0
+        If pass = 2 Then mFirstOutput = n + 1
+        For i = 1 To mCount
+            If Not mLinks(i).IsOutput Then k = k + 1
+            If mLinks(i).IsOutput = (pass = 2) Then
+                If pass = 2 Or (k <= room) = (pass = 1) Then n = n + 1: a(n) = mLinks(i)
+            End If
+        Next i
+    Next pass
+    mLinks = a
 End Sub
 
 Private Function FormulaText(ByVal cell As Range) As String
@@ -560,7 +588,8 @@ Private Function ResolveLookup(ByVal callText As String, ByVal cell As Range, By
     If rng Is Nothing Then Exit Function
 
     Set lk.Target = rng
-    lk.Label = fn & " result  >  " & ShortAddress(rng, cell) & ValueText(rng)
+    lk.IsOutput = True
+    lk.Label = fn & " output  >  " & ShortAddress(rng, cell) & ValueText(rng)
     ResolveLookup = True
 NotFound:
 End Function

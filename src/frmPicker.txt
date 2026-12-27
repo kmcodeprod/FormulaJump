@@ -45,9 +45,9 @@ Private mLastY As Single
 Private mLastRow As Long
 
 ' Returns the link number, -1 for Back, 0 when dismissed.
-Public Function Ask(ByRef labels() As String, ByVal more As Long, ByVal hasBack As Boolean, _
+Public Function Ask(ByRef labels() As String, ByVal more As Long, ByVal firstOutput As Long, ByVal hasBack As Boolean, _
                     ByVal X As Long, ByVal yTop As Long, ByVal yBottom As Long, ByVal startAt As Long) As Long
-    Dim i As Long, y As Single, probe As MSForms.Label
+    Dim i As Long, y As Single, probe As MSForms.Label, moreAt As Long
     Dim dpi As Long
     dpi = OV_Dpi(Application.hwnd)
     ROW_H = CLng(ROW_PIXELS * dpi / 96) * 72 / dpi
@@ -59,7 +59,7 @@ Public Function Ask(ByRef labels() As String, ByVal more As Long, ByVal hasBack 
 
     Set probe = NewLabel("")
     probe.WordWrap = False
-    mWidth = 170
+    mWidth = IIf(firstOutput > 0, 235, 170)       ' room for the heading above the outputs
     For i = 1 To mLinks
         probe.AutoSize = False: probe.Width = 2000
         probe.Caption = RowText(i, labels(i)): probe.AutoSize = True
@@ -69,21 +69,26 @@ Public Function Ask(ByRef labels() As String, ByVal more As Long, ByVal hasBack 
     mWidth = CLng(mWidth * dpi / 72) * 72 / dpi
     If mWidth > 620 Then mWidth = 620
 
+    If more > 0 Then moreAt = IIf(firstOutput > 0, firstOutput, mLinks + 1)
     y = EDGE
-    For i = 1 To mLinks
+    For i = 1 To mLinks + 1
+        If i = moreAt Then
+            PlaceNote "      ... and " & more & " more", y
+            y = y + ROW_H
+        End If
+        If i > mLinks Then Exit For
+        If i = firstOutput Then              ' set apart: these are not written in the formula
+            PlaceLine y
+            y = y + EDGE
+            PlaceNote " Output: the cell it picked (not in the formula)", y + 2
+            y = y + ROW_H
+        End If
         AddRow i, RowText(i, labels(i)), y
         y = y + ROW_H
     Next i
-    If more > 0 Then
-        PlaceNote "      ... and " & more & " more", y
-        y = y + ROW_H
-    End If
     mTotal = mLinks
     If hasBack Then
-        With NewLabel("")
-            .Move 0, y + 0.75, mWidth, 0.75
-            .BackColor = RGB(210, 210, 210): .BackStyle = 1
-        End With
+        PlaceLine y
         y = y + EDGE
         mTotal = mLinks + 1
         AddRow mTotal, " B    Back", y
@@ -123,6 +128,13 @@ Private Sub AddRow(ByVal i As Long, ByVal s As String, ByVal y As Single)
     r.Index = i
     Set r.Owner = Me
     mRows.Add r
+End Sub
+
+Private Sub PlaceLine(ByVal y As Single)
+    With NewLabel("")
+        .Move 0, y + 0.75, mWidth, 0.75
+        .BackColor = RGB(210, 210, 210): .BackStyle = 1
+    End With
 End Sub
 
 Private Sub PlaceNote(ByVal s As String, ByVal y As Single)

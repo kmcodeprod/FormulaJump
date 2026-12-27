@@ -23,7 +23,7 @@ Double-click a cell with a formula:
 - **One link:** you go straight there.
 - **Several links:** a list shows each one with its current value. Move through it with the mouse or arrow keys, then click, press Enter or press its number.
 - **See what you're picking:** as you move through the list, the matching part of the formula lights up in yellow in Excel's formula bar, and so does the cell if it's on the same sheet.
-- **Lookups:** for VLOOKUP, HLOOKUP, LOOKUP, XLOOKUP, INDEX, OFFSET and INDIRECT, the list also gives the exact cell the lookup returns.
+- **Output cells:** for VLOOKUP, HLOOKUP, LOOKUP, XLOOKUP, INDEX, OFFSET and INDIRECT, a separate section at the bottom of the list, **Output**, gives the cell the function picked. That cell isn't written in the formula. Each of these functions gets its own line, even inside another function such as SUMIF.
 - **Going back:** click the **Return** button under the cell you landed on, or press **Ctrl+Shift+Backspace**. The list opens again, so you can go straight to the next link.
 - **On and off:** the **FormulaJump** tab in Excel has a button to switch it off and on, plus two options.
 
@@ -74,7 +74,7 @@ FormulaJump does nothing until you double-click a cell. It has no background wor
 ## Known limits
 
 - Double-clicking a formula that has links no longer edits the cell. Press **F2** to edit.
-- The exact cell of a lookup isn't listed when its source workbook is closed, or when the lookup uses a custom function.
+- The exact cell of a lookup isn't listed when its source workbook is closed, or when the lookup uses a custom function or a name made by LET.
 - In a formula with many slow lookups, only the exact cells found in the first quarter of a second are listed.
 - The Return button goes away when you select another cell, and doesn't follow the cell when you scroll. **Ctrl+Shift+Backspace** still works.
 - Links between files in a personal OneDrive work. Links to files on SharePoint haven't been tested yet.

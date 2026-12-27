@@ -42,7 +42,7 @@ try {
   $k=0; foreach($n in 'Jan','Feb','Mar'){ $k++; $w=$ws[$n]; $w.Range('A1').Value2="$n 2026"; $w.Range('A1').Font.Bold=$true; $w.Range('A2').Value2='Expenses'; $w.Range('B2').Formula2="$(1000*$k+250)"; $w.Range('B2').NumberFormat='$#,##0'; $w.Range('B2').Font.Color=$blue }
   # ----- tests: group | formula | expected links | format | note -----
   $x="'[FormulaJump Test Source.xlsx]FX Rates'!"; $xe='[FormulaJump Test Source.xlsx]FX Rates!'
-  $wide='First item: the exact cell the lookup returns.'
+  $wide='Last line, under Output: the cell the function picked.'
   $L=@(
    @('Your formula','=ROUND(D7*Mortgage!$B$13,2)-2.04','D7; Mortgage!B13','#,##0.00','The kind of formula this add-in was built for.'),
    @('Basics','=D7*2','D7','#,##0.00','One link: no list, goes straight there.'),
@@ -62,17 +62,17 @@ try {
    @('Conditional','=AVERAGEIF(Sales!C5:C16,D4,Sales!E5:E16)','Sales!C5:C16; D4; Sales!E5:E16','#,##0.0',''),
    @('Conditional','=MAXIFS(Sales!G5:G16,Sales!B5:B16,D5)','Sales!G5:G16; Sales!B5:B16; D5','$#,##0',''),
    @('Conditional','=MINIFS(Sales!G5:G16,Sales!B5:B16,D5)','Sales!G5:G16; Sales!B5:B16; D5','$#,##0',''),
-   @('Lookups','=VLOOKUP(D4,Rates!A5:C8,3,FALSE)','VLOOKUP result  >  Rates!C5; D4; Rates!A5:C8','$#,##0',$wide),
-   @('Lookups','=HLOOKUP("Q3",Rates!E4:H5,2,FALSE)*D7','HLOOKUP result  >  Rates!G5; Rates!E4:H5; D7','#,##0.00',$wide),
-   @('Lookups','=XLOOKUP(D4,Rates!A5:A8,Rates!C5:C8,"Not found")','XLOOKUP result  >  Rates!C5; D4; Rates!A5:A8; Rates!C5:C8','$#,##0',$wide),
-   @('Lookups','=INDEX(Rates!C5:C8,MATCH(D4,Rates!A5:A8,0))','INDEX result  >  Rates!C5; Rates!C5:C8; D4; Rates!A5:A8','$#,##0',$wide),
-   @('Lookups','=INDEX(Rates!A4:C8,MATCH("Lamp",Rates!A4:A8,0),MATCH("Cost",Rates!A4:C4,0))','INDEX result  >  Rates!B7; Rates!A4:C8; Rates!A4:A8; Rates!A4:C4','$#,##0','Two-way lookup: row and column.'),
-   @('Lookups','=LOOKUP(D7,''Cash Flow''!B5:B10,''Cash Flow''!A5:A10)','LOOKUP result  >  Cash Flow!A10; D7; Cash Flow!B5:B10; Cash Flow!A5:A10','yyyy-mm-dd',$wide),
+   @('Lookups','=VLOOKUP(D4,Rates!A5:C8,3,FALSE)','D4; Rates!A5:C8; VLOOKUP output  >  Rates!C5','$#,##0',$wide),
+   @('Lookups','=HLOOKUP("Q3",Rates!E4:H5,2,FALSE)*D7','Rates!E4:H5; D7; HLOOKUP output  >  Rates!G5','#,##0.00',$wide),
+   @('Lookups','=XLOOKUP(D4,Rates!A5:A8,Rates!C5:C8,"Not found")','D4; Rates!A5:A8; Rates!C5:C8; XLOOKUP output  >  Rates!C5','$#,##0',$wide),
+   @('Lookups','=INDEX(Rates!C5:C8,MATCH(D4,Rates!A5:A8,0))','Rates!C5:C8; D4; Rates!A5:A8; INDEX output  >  Rates!C5','$#,##0',$wide),
+   @('Lookups','=INDEX(Rates!A4:C8,MATCH("Lamp",Rates!A4:A8,0),MATCH("Cost",Rates!A4:C4,0))','Rates!A4:C8; Rates!A4:A8; Rates!A4:C4; INDEX output  >  Rates!B7','$#,##0','Two-way lookup: row and column.'),
+   @('Lookups','=LOOKUP(D7,''Cash Flow''!B5:B10,''Cash Flow''!A5:A10)','D7; Cash Flow!B5:B10; Cash Flow!A5:A10; LOOKUP output  >  Cash Flow!A10','yyyy-mm-dd',$wide),
    @('Lookups','=IFERROR(VLOOKUP("Sofa",Rates!A5:C8,3,FALSE),D7)','Rates!A5:C8; D7','#,##0.00','The lookup fails on purpose, so it shows the amount in D7.'),
    @('Lookups','=CHOOSE(2,Rates!C5,Rates!C6,Rates!C7)','Rates!C5; Rates!C6; Rates!C7','$#,##0',''),
-   @('Lookups','=OFFSET(Sales!E4,D6,0)','OFFSET result  >  Sales!E7; Sales!E4; D6','#,##0','First item: where OFFSET lands.'),
-   @('Lookups','=SUM(OFFSET(Sales!G4,1,0,D6,1))','OFFSET result  >  Sales!G5:G7; Sales!G4; D6','$#,##0','First item: the block OFFSET returns.'),
-   @('Lookups','=INDIRECT("Sales!E"&(D6+4))','INDIRECT result  >  Sales!E7; D6','#,##0','First item: the cell the text points to.'),
+   @('Lookups','=OFFSET(Sales!E4,D6,0)','Sales!E4; D6; OFFSET output  >  Sales!E7','#,##0','Last line: the cell OFFSET lands on.'),
+   @('Lookups','=SUM(OFFSET(Sales!G4,1,0,D6,1))','Sales!G4; D6; OFFSET output  >  Sales!G5:G7','$#,##0','Last line: the block OFFSET returns.'),
+   @('Lookups','=INDIRECT("Sales!E"&(D6+4))','D6; INDIRECT output  >  Sales!E7','#,##0','Last line: the cell the text points to.'),
    @('Finance','=PMT(Mortgage!B13/Mortgage!B7,Mortgage!B6*Mortgage!B7,-Mortgage!B5)','Mortgage!B13; Mortgage!B7; Mortgage!B6; Mortgage!B5','$#,##0.00',''),
    @('Finance',"=NPV(Mortgage!B13,'Cash Flow'!B6:B10)+'Cash Flow'!B5",'Mortgage!B13; Cash Flow!B6:B10; Cash Flow!B5','$#,##0;($#,##0);-','Sheet name with a space.'),
    @('Finance',"=IRR('Cash Flow'!B5:B10)-Mortgage!B13",'Cash Flow!B5:B10; Mortgage!B13','0.0%',''),
@@ -85,8 +85,22 @@ try {
    @('Special links','=SUM(Jan:Mar!B2)+D7','Jan:Mar!B2   (goes to Jan); D7','$#,##0','Same cell on three sheets.'),
    @('Special links','=LET(amt,D7,rate,Mortgage!B13,amt*(1+rate))','D7; Mortgage!B13','#,##0.00','The names amt and rate are ignored.'),
    @('Special links',"=D7*${x}B5","D7; ${xe}B5",'#,##0.00','Link to another workbook. Try it with that file closed: it opens read-only.'),
-   @('Special links',"=VLOOKUP(""EUR"",${x}A5:B7,2,FALSE)*D7","VLOOKUP result  >  ${xe}B6; ${xe}A5:B7; D7",'#,##0.00','Lookup in another workbook. The exact cell is listed only while that file is open.'),
-   @('No links','=ROUND(PI(),2)+10','','0.00','Nothing to jump to. Does whatever Excel normally does.')
+   @('Special links',"=VLOOKUP(""EUR"",${x}A5:B7,2,FALSE)*D7","${xe}A5:B7; D7; VLOOKUP output  >  ${xe}B6",'#,##0.00','Lookup in another workbook. The exact cell is listed only while that file is open.'),
+   @('No links','=ROUND(PI(),2)+10','','0.00','Nothing to jump to. Does whatever Excel normally does.'),
+   @('Combined','=SUMIF(Sales!C5:C16,XLOOKUP(110,Rates!C5:C8,Rates!A5:A8),Sales!G5:G16)','Sales!C5:C16; Rates!C5:C8; Rates!A5:A8; Sales!G5:G16; XLOOKUP output  >  Rates!A6','$#,##0','XLOOKUP inside SUMIF: it finds which product costs $110 (Chair), then SUMIF adds up its sales.'),
+   @('Combined','=SUMIF(Sales!C5:C16,D4,Sales!E5:E16)*XLOOKUP(D4,Rates!A5:A8,Rates!C5:C8)','Sales!C5:C16; D4; Sales!E5:E16; Rates!A5:A8; Rates!C5:C8; XLOOKUP output  >  Rates!C5','$#,##0','SUMIF times XLOOKUP: units sold times the price.'),
+   @('Combined','=SUMIFS(Sales!G5:G16,Sales!C5:C16,D4,Sales!B5:B16,D5)-SUMIFS(Sales!E5:E16,Sales!C5:C16,D4,Sales!B5:B16,D5)*VLOOKUP(D4,Rates!A5:C8,2,FALSE)','Sales!G5:G16; Sales!C5:C16; D4; Sales!B5:B16; D5; Sales!E5:E16; Rates!A5:C8; VLOOKUP output  >  Rates!B5','$#,##0','Profit: sales minus units times cost.'),
+   @('Combined','=XLOOKUP(D4,Rates!A5:A8,Rates!C5:C8)-XLOOKUP(D4,Rates!A5:A8,Rates!B5:B8)','D4; Rates!A5:A8; Rates!C5:C8; Rates!B5:B8; XLOOKUP output  >  Rates!C5; XLOOKUP output  >  Rates!B5','$#,##0','Two lookups: each has its own output line.'),
+   @('Combined','=XLOOKUP(XLOOKUP(MAX(Sales!G5:G16),Sales!G5:G16,Sales!C5:C16),Rates!A5:A8,Rates!C5:C8)','Sales!G5:G16; Sales!C5:C16; Rates!A5:A8; Rates!C5:C8; XLOOKUP output  >  Rates!C5; XLOOKUP output  >  Sales!C16','$#,##0','A lookup inside a lookup: the product with the biggest sale, then its price.'),
+   @('Combined','=XLOOKUP(1,(Sales!B5:B16=D5)*(Sales!C5:C16="Lamp"),Sales!E5:E16)','Sales!B5:B16; D5; Sales!C5:C16; Sales!E5:E16; XLOOKUP output  >  Sales!E11','#,##0','Lookup with two conditions: East and Lamp.'),
+   @('Combined','=IFERROR(VLOOKUP("Sofa",Rates!A5:C8,3,FALSE),INDEX(Rates!C5:C8,MATCH(D4,Rates!A5:A8,0)))','Rates!A5:C8; Rates!C5:C8; D4; Rates!A5:A8; INDEX output  >  Rates!C5','$#,##0','The VLOOKUP finds nothing on purpose, so only INDEX has an output.'),
+   @('Combined','=SUM(XLOOKUP("Q1",Rates!E4:H4,Rates!E5:H5):XLOOKUP("Q3",Rates!E4:H4,Rates!E5:H5))','Rates!E4:H4; Rates!E5:H5; XLOOKUP output  >  Rates!E5; XLOOKUP output  >  Rates!G5','0.0%','Adds everything from Q1 to Q3. The outputs are the first and last cell.'),
+   @('Combined','=SUM(XLOOKUP(D4,Rates!A5:A8,Rates!B5:C8))','D4; Rates!A5:A8; Rates!B5:C8; XLOOKUP output  >  Rates!B5:C5','$#,##0','One lookup that returns two cells.'),
+   @('Combined','=LET(units,SUMIFS(Sales!E5:E16,Sales!C5:C16,D4),price,XLOOKUP(D4,Rates!A5:A8,Rates!C5:C8),units*price*(1-TaxRate))','Sales!E5:E16; Sales!C5:C16; D4; Rates!A5:A8; Rates!C5:C8; TaxRate  >  Rates!B11; XLOOKUP output  >  Rates!C5','$#,##0','LET with SUMIFS, XLOOKUP and a named cell.'),
+   @('Combined','=LET(item,D4,XLOOKUP(item,Rates!A5:A8,Rates!C5:C8))','D4; Rates!A5:A8; Rates!C5:C8','$#,##0','Known limit: no output line when the lookup uses a name made by LET.'),
+   @('Combined','=TEXTJOIN(", ",TRUE,UNIQUE(FILTER(Sales!D5:D16,Sales!C5:C16=XLOOKUP(110,Rates!C5:C8,Rates!A5:A8))))','Sales!D5:D16; Sales!C5:C16; Rates!C5:C8; Rates!A5:A8; XLOOKUP output  >  Rates!A6','@','Who sold the product that costs $110.'),
+   @('Combined','=SUMPRODUCT((Sales!C5:C16=INDEX(Rates!A5:A8,D6))*Sales!G5:G16)','Sales!C5:C16; Rates!A5:A8; D6; Sales!G5:G16; INDEX output  >  Rates!A7','$#,##0','SUMPRODUCT with INDEX.'),
+   @('Combined',"=SUMIF(Sales!B5:B16,D5,Sales!G5:G16)*XLOOKUP(""USD"",${x}A5:A7,${x}B5:B7)","Sales!B5:B16; D5; Sales!G5:G16; ${xe}A5:A7; ${xe}B5:B7; XLOOKUP output  >  ${xe}B5",'#,##0','SUMIF with a lookup in another workbook. The output line shows only while that file is open.')
   )
   Title $T 'FormulaJump test workbook' 'Double-click each cell in the yellow column. Check that the list matches "Links you should see". Move through it to see each link light up, go to one, then click Return.'
   Put $T 'C4' @(@('Product to look up','Desk'),@('Region','East'),@('Number of rows','3'),@('Amount','1250.5')); $T.Range('D4:D7').Font.Color=$blue; $T.Range('D7').NumberFormat='#,##0.00'; $T.Range('C4:C7').HorizontalAlignment=-4152
@@ -97,7 +111,7 @@ try {
     $T.Cells.Item($n,5).Value2=$(if($i[2]){$i[2].Replace('; ',"`n")}else{'(no list)'}); $T.Cells.Item($n,7).Value2=$i[4]; $n++ }
   $last=$n-1; $body=$T.Range("A10:G$last"); $body.WrapText=$true; $body.VerticalAlignment=-4160; $body.Borders.Item(12).Color=0xD9D9D9; $body.Borders.Item(9).Color=0xD9D9D9
   $T.Range("D10:D$last").Interior.Color=0xCCF2FF; $T.Range("D10:D$last").HorizontalAlignment=-4152; $T.Range("C10:C$last").Font.Name='Consolas'; $T.Range("E10:E$last").IndentLevel=1; $T.Range("A9:A$last").HorizontalAlignment=-4108
-  $w=5,15,52,20,44,12,46; for($i=0;$i -lt 7;$i++){ $T.Columns.Item($i+1).ColumnWidth=$w[$i] }; [void]$T.Range("A10:A$last").EntireRow.AutoFit()
+  $w=5,15,52,20,44,12,46; for($i=0;$i -lt 7;$i++){ $T.Columns.Item($i+1).ColumnWidth=$w[$i] }; [void]$T.Range("A10:A$last").EntireRow.AutoFit(); for($i=10;$i -le $last;$i++){ $T.Rows.Item($i).RowHeight=[Math]::Min(409,$T.Rows.Item($i).RowHeight+8) }   # or the last line is cut off when zoomed out
   $dv=$T.Range("F10:F$last"); [void]$dv.Validation.Add(3,1,1,'Pass,Fail'); $dv.HorizontalAlignment=-4108
   $fc=$dv.FormatConditions.Add(1,3,'="Pass"'); $fc.Interior.Color=0xCEEFC6; $fc=$dv.FormatConditions.Add(1,3,'="Fail"'); $fc.Interior.Color=0xCEC7FF
   $T.Range('F4').Value2='Passed'; $T.Range('G4').Formula2="=COUNTIF(F10:F$last,""Pass"")&"" of ""&COUNTA(D10:D$last)"; $T.Range('F5').Value2='Failed'; $T.Range('G5').Formula2="=COUNTIF(F10:F$last,""Fail"")"; $T.Range('F4:F5').Font.Bold=$true; $T.Range('G5').HorizontalAlignment=-4131

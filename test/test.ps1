@@ -47,7 +47,7 @@ try {
   Check 'open workbook + its name' (L $a.Range('H36')) "G30   =   $v | [Source Book.xlsx]Rates 2026!B13   =   0.07 | 'Source Book.xlsx'!SrcName  >  [Source Book.xlsx]Rates 2026!C5   =   9"
   Check 'no links' ([string](L $a.Range('H37'))) ''
   Check 'spill range' (L $a.Range('H38')) "J1#  >  J1:J3   (3 cells) | G30   =   $v"
-  Check 'lookup, LOG10' (L $a.Range('H39')) "VLOOKUP result  >  Mortgage!F2   =   10 | Loans[#All]  >  Mortgage!E1:G3   (9 cells) | G30   =   $v"
+  Check 'lookup, LOG10' (L $a.Range('H39')) "Loans[#All]  >  Mortgage!E1:G3   (9 cells) | G30   =   $v | VLOOKUP output  >  Mortgage!F2   =   10"
   "table formula: $($g.Range('G2').Formula2)"
   Check 'this-row table ref' (L $g.Range('G2')) "Loans[@Amt]  >  F2   =   10 | Model!G30   =   $v"
   Check 'go to open workbook' (G $a.Range('H36') 2) '[Source Book.xlsx]Rates 2026!B13'
@@ -63,33 +63,42 @@ try {
   $k=$m.Worksheets.Add(); $k.Name='LK'; $r=0
   $k.Range('A1:C5').Formula2=[string]''; foreach($x in @('A1','k'),@('B1','v'),@('C1','w'),@('A2','a'),@('A3','b'),@('A4','c'),@('A5','d'),@('B2','1'),@('B3','2'),@('B4','3'),@('B5','4'),@('C2','10'),@('C3','20'),@('C4','30'),@('C5','40'),@('E1','b'),@('E2','2.5'),@('E3','2')){ $k.Range($x[0]).Formula2=$x[1] }
   [void]$m.Names.Add('Tbl','=LK!$A$1:$C$5'); [void]$m.Names.Add('Dyn','=OFFSET(LK!$A$1,1,1,COUNTA(LK!$A$2:$A$5),1)')
-  function First($f){ $k.Range('H1').Formula2=$f; ((([string](L $k.Range('H1'))) -split ' \| ')[0] -replace '   .*$','') }
-  Check 'VLOOKUP exact' (First '=VLOOKUP(E1,A1:C5,3,FALSE)') 'VLOOKUP result  >  C3'
-  Check 'VLOOKUP approximate' (First '=VLOOKUP(E2,B2:C5,2)') 'VLOOKUP result  >  C3'
-  Check 'VLOOKUP blank last argument' (First '=VLOOKUP("c",Tbl,2,)') 'VLOOKUP result  >  B4'
-  Check 'VLOOKUP column from MATCH' (First '=VLOOKUP("a",A1:C5,MATCH("w",A1:C1,0),0)') 'VLOOKUP result  >  C2'
-  Check 'VLOOKUP wildcard' (First '=VLOOKUP("d*",A1:C5,2,0)') 'VLOOKUP result  >  B5'
-  Check 'VLOOKUP inside a sum' (First '=1+ROUND(VLOOKUP(E1,A1:C5,2,0)*2,1)') 'VLOOKUP result  >  B3'
+  function First($f){ $k.Range('H1').Formula2=$f; $i=@(([string](L $k.Range('H1'))) -split ' \| '); $o=@($i | Where-Object { $_ -match ' output  >' }); if($o.Count){ if($i[-1] -ne $o[-1]){ 'output is not last' } else { $o[0] -replace '   .*$','' } } else { $i[0] -replace '   .*$','' } }
+  Check 'VLOOKUP exact' (First '=VLOOKUP(E1,A1:C5,3,FALSE)') 'VLOOKUP output  >  C3'
+  Check 'VLOOKUP approximate' (First '=VLOOKUP(E2,B2:C5,2)') 'VLOOKUP output  >  C3'
+  Check 'VLOOKUP blank last argument' (First '=VLOOKUP("c",Tbl,2,)') 'VLOOKUP output  >  B4'
+  Check 'VLOOKUP column from MATCH' (First '=VLOOKUP("a",A1:C5,MATCH("w",A1:C1,0),0)') 'VLOOKUP output  >  C2'
+  Check 'VLOOKUP wildcard' (First '=VLOOKUP("d*",A1:C5,2,0)') 'VLOOKUP output  >  B5'
+  Check 'VLOOKUP inside a sum' (First '=1+ROUND(VLOOKUP(E1,A1:C5,2,0)*2,1)') 'VLOOKUP output  >  B3'
   Check 'VLOOKUP not found' (First '=VLOOKUP("zz",A1:C5,2,0)') 'A1:C5'
-  Check 'HLOOKUP' (First '=HLOOKUP("w",A1:C5,E3+1,FALSE)') 'HLOOKUP result  >  C3'
-  Check 'LOOKUP' (First '=LOOKUP(E2,B2:B5,C2:C5)') 'LOOKUP result  >  C3'
-  Check 'XLOOKUP from the end' (First '=XLOOKUP(3,B2:B5,A2:A5,"none",0,-1)') 'XLOOKUP result  >  A4'
-  Check 'INDEX two ways' (First '=INDEX(A1:C5,MATCH("b",A1:A5,0),MATCH("w",A1:C1,0))') 'INDEX result  >  C3'
-  Check 'INDEX with XMATCH' (First '=INDEX(C2:C5,XMATCH("d",A2:A5))') 'INDEX result  >  C5'
-  Check 'INDEX with ROW()' (First '=INDEX(C2:C5,ROW()+1)') 'INDEX result  >  C3'
-  Check 'OFFSET block' (First '=SUM(OFFSET(A1,1,2,E3,1))') 'OFFSET result  >  C2:C3'
-  Check 'INDIRECT' (First '=INDIRECT("C"&E3)') 'INDIRECT result  >  C2'
-  Check 'INDIRECT with arithmetic' (First '=INDIRECT("LK!C"&(E3+1))') 'INDIRECT result  >  C3'
-  Check 'OFFSET with arithmetic' (First '=SUM(OFFSET(A1,E3-1,E3,E3+1,1))') 'OFFSET result  >  C2:C4'
-  Check 'INDEX with arithmetic' (First '=INDEX(C2:C5,E3+1)') 'INDEX result  >  C4'
-  Check 'INDEX two ways with arithmetic' (First '=INDEX(A1:C5,E3+1,E3-1)') 'INDEX result  >  A3'
-  Check 'XLOOKUP with arithmetic' (First '=XLOOKUP(E3+1,B2:B5,A2:A5)') 'XLOOKUP result  >  A4'
-  Check 'VLOOKUP with arithmetic' (First '=VLOOKUP(E3+1,B2:C5,E3*1,0)') 'VLOOKUP result  >  C4'
+  Check 'HLOOKUP' (First '=HLOOKUP("w",A1:C5,E3+1,FALSE)') 'HLOOKUP output  >  C3'
+  Check 'LOOKUP' (First '=LOOKUP(E2,B2:B5,C2:C5)') 'LOOKUP output  >  C3'
+  Check 'XLOOKUP from the end' (First '=XLOOKUP(3,B2:B5,A2:A5,"none",0,-1)') 'XLOOKUP output  >  A4'
+  Check 'INDEX two ways' (First '=INDEX(A1:C5,MATCH("b",A1:A5,0),MATCH("w",A1:C1,0))') 'INDEX output  >  C3'
+  Check 'INDEX with XMATCH' (First '=INDEX(C2:C5,XMATCH("d",A2:A5))') 'INDEX output  >  C5'
+  Check 'INDEX with ROW()' (First '=INDEX(C2:C5,ROW()+1)') 'INDEX output  >  C3'
+  Check 'OFFSET block' (First '=SUM(OFFSET(A1,1,2,E3,1))') 'OFFSET output  >  C2:C3'
+  Check 'INDIRECT' (First '=INDIRECT("C"&E3)') 'INDIRECT output  >  C2'
+  Check 'INDIRECT with arithmetic' (First '=INDIRECT("LK!C"&(E3+1))') 'INDIRECT output  >  C3'
+  Check 'OFFSET with arithmetic' (First '=SUM(OFFSET(A1,E3-1,E3,E3+1,1))') 'OFFSET output  >  C2:C4'
+  Check 'INDEX with arithmetic' (First '=INDEX(C2:C5,E3+1)') 'INDEX output  >  C4'
+  Check 'INDEX two ways with arithmetic' (First '=INDEX(A1:C5,E3+1,E3-1)') 'INDEX output  >  A3'
+  Check 'XLOOKUP with arithmetic' (First '=XLOOKUP(E3+1,B2:B5,A2:A5)') 'XLOOKUP output  >  A4'
+  Check 'VLOOKUP with arithmetic' (First '=VLOOKUP(E3+1,B2:C5,E3*1,0)') 'VLOOKUP output  >  C4'
   Check 'dynamic name' (First '=SUM(Dyn)') 'Dyn  >  B2:B5'
   Check 'custom function never run' (First '=INDEX(A1:C5,MyFunc(1),1)') 'A1:C5'
-  $g.Range('G2').Formula2='=VLOOKUP([@Loan],Loans,2,FALSE)'; Check 'lookup by table row' ((([string](L $g.Range('G3'))) -split '   ')[0]) 'VLOOKUP result  >  F3'
+  $g.Range('G2').Formula2='=VLOOKUP([@Loan],Loans,2,FALSE)'; Check 'lookup by table row' ((([string](L $g.Range('G3'))) -split ' \| ')[-1] -replace '   .*$','') 'VLOOKUP output  >  F3'
   $k.Range('H1').Formula2='=ROUND(A2*Mortgage!$B$13,2)-A2+VLOOKUP(E1,A1:C5,3,0)'
-  Check 'highlighted parts' (FJ 'FJ_Test_Parts' $k.Range('H1')) 'A2 + A2 | Mortgage!$B$13 | VLOOKUP(E1,A1:C5,3,0) | E1 | A1:C5'
+  Check 'highlighted parts' (FJ 'FJ_Test_Parts' $k.Range('H1')) 'A2 + A2 | Mortgage!$B$13 | E1 | A1:C5 | VLOOKUP(E1,A1:C5,3,0)'
+  # several lookups in one formula, and a list too long to show whole
+  function Outs($f){ $k.Range('H1').Formula2=$f; (@(([string](L $k.Range('H1'))) -split ' \| ' | Where-Object { $_ -match ' output  >' }) -replace '   .*$','') -join '; ' }
+  Check 'lookup inside SUMIF' (Outs '=SUMIF(A2:A5,XLOOKUP(3,B2:B5,A2:A5),C2:C5)') 'XLOOKUP output  >  A4'
+  Check 'lookup inside a lookup' (Outs '=XLOOKUP(VLOOKUP(E1,A1:C5,2,0),B2:B5,C2:C5)') 'XLOOKUP output  >  C3; VLOOKUP output  >  B3'
+  Check 'range between two lookups' (Outs '=SUM(XLOOKUP("a",A2:A5,C2:C5):XLOOKUP("c",A2:A5,C2:C5))') 'XLOOKUP output  >  C2; XLOOKUP output  >  C4'
+  Check 'lookup with two conditions' (Outs '=XLOOKUP(1,(A2:A5="c")*(B2:B5=3),C2:C5)') 'XLOOKUP output  >  C4'
+  Check 'whole row from a lookup' (Outs '=SUM(XLOOKUP(E1,A2:A5,B2:C5))') 'XLOOKUP output  >  B3:C3'
+  $k.Range('H1').Formula2='='+((1..40 | ForEach-Object { "J$_" }) -join '+')+'+VLOOKUP(E1,A1:C5,3,0)'; $i=@(([string](L $k.Range('H1'))) -split ' \| ')
+  Check 'long list: output stays visible, nothing lost' "$($i.Count) $($i[29] -replace '   .*$','') $($i[28] -replace '   .*$','') $($i[30] -replace '   .*$','') $(@($i | Select-Object -Unique).Count)" '43 VLOOKUP output  >  C3 J29 J30 43'
   Check 'same file, OneDrive address' (FJ 'FJ_Test_SamePath' 'https://d.docs.live.net/123/Documents/My%20Apps/a.xlsx' 'C:\Users\x\OneDrive\Documents\My Apps\a.xlsx') $true
   Check 'different files' (FJ 'FJ_Test_SamePath' 'C:\one\a.xlsx' 'C:\two\a.xlsx') $false
   Check 'no message boxes' ((Read-Guard $guard) -join '; ') ''
