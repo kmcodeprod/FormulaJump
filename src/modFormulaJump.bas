@@ -6,7 +6,6 @@ Option Explicit
 Private Declare PtrSafe Function GetAsyncKeyState Lib "user32" (ByVal vKey As Long) As Integer
 
 Private Const APP_TITLE As String = "FormulaJump"
-Private Const MAX_ITEMS As Long = 30
 Private Const MAX_HISTORY As Long = 50
 Private Const LOOKUP_SECONDS As Single = 0.25   ' stop looking for exact lookup cells after this long
 
@@ -17,13 +16,16 @@ Private Type TLink
     FilePath As String
     SheetName As String
     RefText As String      ' cell address or defined name in the closed workbook
-    IsOutput As Boolean    ' not in the formula itself: the cell a lookup picked
+    IsOutput As Boolean    ' not in the formula itself: a cell the function picked or used
     Pos As String          ' where it appears in the formula: "start,length;start,length"
+    Place As String        ' the label in two parts, for the list
+    Shown As String
 End Type
 
 Private mLinks() As TLink
 Private mCount As Long
-Private mFirstOutput As Long       ' the first lookup output in the list, 0 when there is none
+Private mLines() As TLine          ' the same links as shown: grouped by function
+Private mLineCount As Long
 Private mFormula As String
 Private mHistory As Collection     ' each item: from book, sheet, address, to book, sheet, address
 Private mEvents As clsAppEvents
@@ -114,17 +116,18 @@ End Function
 
 ' Shows the links of a cell and goes to the chosen one. reopened: after Return, so only show the list.
 Private Function OpenLinks(ByVal cell As Range, ByVal startAt As Long, ByVal reopened As Boolean) As Boolean
-    Dim choice As Long, problem As String
+    Dim choice As Long, problem As String, onlyOne As Boolean
     On Error GoTo Fail
     If Not cell.HasFormula Then Exit Function
     mBusy = True
     CollectLinks cell
-    If mCount > 0 And Not (reopened And mCount = 1) Then
+    onlyOne = OnePlace()
+    If mCount > 0 And Not (reopened And onlyOne) Then
         OpenLinks = True
         FJ_HideReturn
         ' Back belongs to the last jump. Starting from an unrelated cell begins afresh.
         If Not CameFromJump(cell) Then Set mHistory = New Collection
-        If mCount = 1 Then
+        If onlyOne Then
             choice = 1
         Else
             choice = AskWhichLink(cell, startAt)
@@ -144,34 +147,58 @@ Fail:
     MsgBox "Could not read the links in this formula." & vbLf & problem, vbExclamation, APP_TITLE
 End Function
 
+' True when every link leads to the same place, so there is nothing to choose.
+Private Function OnePlace() As Boolean
+    Dim i As Long
+    For i = 2 To mCount
+        If mLinks(i).Place <> mLinks(1).Place Then Exit Function
+    Next i
+    OnePlace = True
+End Function
+
 ' True when the last jump landed on this cell.
 Private Function CameFromJump(ByVal cell As Range) As Boolean
-    Dim h As Variant
+    Dim h As Variant, part As Variant
     On Error Resume Next
     If mHistory.Count = 0 Then Exit Function
     h = mHistory(mHistory.Count)
     If h(3) = cell.Worksheet.Parent.Name And h(4) = cell.Worksheet.Name Then
-        CameFromJump = Not Application.Intersect(cell, cell.Worksheet.Range(h(5))) Is Nothing
+        For Each part In Split(h(5), ";")
+            If Not Application.Intersect(cell, cell.Worksheet.Range(part)) Is Nothing Then CameFromJump = True: Exit Function
+        Next part
     End If
 End Function
+
+' Excel shortens the address of many separate cells, so take them one by one.
+Private Function FullAddress(ByVal rng As Range) As String
+    Dim a As Range
+    For Each a In rng.Areas
+        FullAddress = FullAddress & IIf(Len(FullAddress) > 0, ";", "") & a.Address
+    Next a
+End Function
+
 ' Keep no hold on the user's workbooks once the jump is done.
 Private Sub ForgetLinks()
-    Erase mLinks
-    mCount = 0: mFirstOutput = 0
+    Erase mLinks, mLines
+    mCount = 0: mLineCount = 0
+    EX_Forget
     mFormula = vbNullString
 End Sub
 
 ' Shows the list under the cell. Returns the link number, -1 for Back, 0 for nothing.
 Private Function AskWhichLink(ByVal cell As Range, ByVal startAt As Long) As Long
-    Dim labels() As String, n As Long, i As Long, x As Long, yTop As Long, yBottom As Long, t As Single
+    Dim lines() As TLine, n As Long, x As Long, yTop As Long, yBottom As Long, t As Single
     Dim f As frmPicker, problem As String
 
-    n = mCount
-    If n > MAX_ITEMS Then n = MAX_ITEMS
-    ReDim labels(1 To n)
-    For i = 1 To n
-        labels(i) = mLinks(i).Label
-    Next i
+    lines = mLines
+    n = mLineCount
+    If mHistory.Count > 0 Then
+        n = n + 1
+        ReDim Preserve lines(1 To n)
+        lines(n).Kind = LINE_LINK: lines(n).Used = True
+        lines(n).Name = "": lines(n).Level = 0: lines(n).IsOutput = False
+        lines(n).Place = "Back": lines(n).Shown = "press B"
+    End If
 
     ' Let the double-click finish, so releasing the button cannot pick an item.
     t = Timer
@@ -189,7 +216,7 @@ Private Function AskWhichLink(ByVal cell As Range, ByVal startAt As Long) As Lon
     On Error GoTo Failed
     If mHighlight Then OV_Prepare mFormula
     Set f = New frmPicker
-    AskWhichLink = f.Ask(labels, mCount - n, mFirstOutput, mHistory.Count > 0, x, yTop, yBottom, startAt)
+    AskWhichLink = f.Ask(lines, n, mCount, mHistory.Count > 0, x, yTop, yBottom, startAt)
     OV_Close
     Unload f
     Exit Function
@@ -229,7 +256,7 @@ Private Sub GoToLink(ByVal i As Long)
     End If
     If rng Is Nothing Then Exit Sub
     If JumpTo(rng) Then
-        mHistory.Add Array(book0, sheet0, addr0, rng.Worksheet.Parent.Name, rng.Worksheet.Name, rng.Address, i)
+        mHistory.Add Array(book0, sheet0, addr0, rng.Worksheet.Parent.Name, rng.Worksheet.Name, FullAddress(rng), i)
         If mHistory.Count > MAX_HISTORY Then mHistory.Remove 1
         ShowReturn rng
     End If
@@ -369,68 +396,178 @@ End Sub
 
 ' ---------- finding the links in a formula ----------
 
+' Goes through the formula from left to right and builds the list: the links of each function inside its own box,
+' then the cell it picked or the cells it used. The same link twice in one argument is one line.
 Private Sub CollectLinks(ByVal cell As Range)
-    Dim tok As Variant, seen As Object, known As Object, lk As TLink, found As Boolean, pos As String, t As Single, slow As Boolean
-    mCount = 0
-    ReDim mLinks(1 To 1)
+    Dim tok As Variant, seen As Object, known As Object, lk As TLink, outs() As TLink, blank As TLink
+    Dim found As Boolean, t As Single, k As Long, j As Long, key As String
+    Dim boxes() As Long, depth As Long, nextF As Long
+    mCount = 0: mLineCount = 0
+    ReDim mLinks(1 To 16): ReDim mLines(1 To 32)
     Set seen = CreateObject("Scripting.Dictionary")
     seen.CompareMode = vbTextCompare
     Set known = CreateObject("Scripting.Dictionary")      ' the same text is worked out only once
-    t = Timer
     mFormula = FormulaText(cell)
+    EX_Read mFormula
+    EX_Explain cell
+    ReDim outs(0 To EX_Count()): ReDim boxes(0 To EX_Count()): nextF = 1
+    t = Timer
     For Each tok In ExtractRefs(mFormula)
-        pos = tok(1) & "," & tok(2)
-        If known.Exists(tok(0)) Then
+        If tok(3) Then                                    ' a function that may pick a cell
+            k = EX_At(tok(1))
             found = False
-            If known(tok(0)) > 0 Then mLinks(known(tok(0))).Pos = mLinks(known(tok(0))).Pos & ";" & pos
-        ElseIf tok(3) Then
-            found = False
-            If Not slow Then found = ResolveLookup(CStr(tok(0)), cell, lk)
-            If Abs(Timer - t) > LOOKUP_SECONDS Then slow = True
-            If Not found Then known.Add tok(0), 0
+            If Not EX_F(k).Off And Abs(Timer - t) <= LOOKUP_SECONDS Then found = ResolveLookup(CStr(tok(0)), cell, lk)
+            If found Then outs(k) = lk: OpenBoxes tok(1), boxes, depth, nextF, outs, cell
         Else
-            found = ResolveLink(CStr(tok(0)), cell, lk)
-            If Not found Then known.Add tok(0), 0
-        End If
-        If found Then
-            lk.Pos = pos
-            If seen.Exists(lk.Label) Then
-                mLinks(seen(lk.Label)).Pos = mLinks(seen(lk.Label)).Pos & ";" & lk.Pos
+            If known.Exists(tok(0)) Then
+                found = known(tok(0)) > 0
+                If found Then lk = mLinks(known(tok(0)))
             Else
-                mCount = mCount + 1
-                seen.Add lk.Label, mCount
-                ReDim Preserve mLinks(1 To mCount)
-                mLinks(mCount) = lk
+                found = ResolveLink(CStr(tok(0)), cell, lk)
+                If Not found Then known.Add tok(0), 0
             End If
-            known.Add tok(0), seen(lk.Label)
+            If found Then
+                EX_Where tok(1), k, j
+                key = k & "|" & j & "|" & lk.Label
+                If seen.Exists(key) Then
+                    mLinks(seen(key)).Pos = mLinks(seen(key)).Pos & ";" & tok(1) & "," & tok(2)
+                Else
+                    OpenBoxes tok(1), boxes, depth, nextF, outs, cell
+                    lk.Pos = tok(1) & "," & tok(2)
+                    AddLink lk, depth, ArgLabel(k, j), EX_IsUsed(k, j), k
+                    seen.Add key, mCount
+                    If Not known.Exists(tok(0)) Then known.Add tok(0), mCount
+                End If
+            End If
         End If
     Next tok
-    OutputsLast
+    CloseBoxes Len(mFormula) + 1, boxes, depth, outs, cell
+    EX_Forget
 End Sub
 
-' The formula's own links come first, then the cells its lookups picked.
-' In a very long list the outputs move up, so they stay among the lines that are shown.
-Private Sub OutputsLast()
-    Dim a() As TLink, i As Long, n As Long, outs As Long, own As Long, room As Long, pass As Long, k As Long
-    mFirstOutput = 0
-    For i = 1 To mCount
-        If mLinks(i).IsOutput Then outs = outs + 1
+Private Function ArgLabel(ByVal k As Long, ByVal j As Long) As String
+    If k = 0 Then Exit Function
+    ArgLabel = EX_ArgName(k, j)
+    If Len(ArgLabel) = 0 Then ArgLabel = "argument " & j
+End Function
+
+Private Sub AddLink(ByRef lk As TLink, ByVal level As Long, ByVal argName As String, ByVal isUsed As Boolean, ByVal k As Long)
+    mCount = mCount + 1
+    If mCount > UBound(mLinks) Then ReDim Preserve mLinks(1 To mCount * 2)
+    SplitLabel lk
+    mLinks(mCount) = lk
+    NewLine LINE_LINK, level, argName
+    mLines(mLineCount).Place = lk.Place
+    mLines(mLineCount).Shown = lk.Shown
+    mLines(mLineCount).IsOutput = lk.IsOutput
+    mLines(mLineCount).Used = isUsed
+    If Not isUsed Then If Not EX_F(k).Off Then mLines(mLineCount).Shown = "not used"
+End Sub
+Private Sub NewLine(ByVal kind As Long, ByVal level As Long, ByVal text As String)
+    mLineCount = mLineCount + 1
+    If mLineCount > UBound(mLines) Then ReDim Preserve mLines(1 To mLineCount * 2)
+    mLines(mLineCount).Kind = kind
+    mLines(mLineCount).Level = level
+    mLines(mLineCount).Name = text
+End Sub
+
+' Starts a box for every function around this position that has none yet, after ending the ones already passed.
+Private Sub OpenBoxes(ByVal pos As Long, ByRef boxes() As Long, ByRef depth As Long, ByRef nextF As Long, ByRef outs() As TLink, ByVal cell As Range)
+    CloseBoxes pos, boxes, depth, outs, cell
+    Do While nextF <= EX_Count()
+        If EX_F(nextF).Start > pos Then Exit Do
+        If EX_F(nextF).Finish >= pos Then
+            depth = depth + 1
+            boxes(depth) = nextF
+            NewLine LINE_FUNCTION, depth, EX_F(nextF).Name
+            mLines(mLineCount).Place = Remark(nextF)
+            mLines(mLineCount).Used = Not EX_F(nextF).Off
+        End If
+        nextF = nextF + 1
+    Loop
+End Sub
+
+Private Sub CloseBoxes(ByVal pos As Long, ByRef boxes() As Long, ByRef depth As Long, ByRef outs() As TLink, ByVal cell As Range)
+    Dim k As Long, lk As TLink, blank As TLink
+    Do While depth > 0
+        k = boxes(depth)
+        If EX_F(k).Finish >= pos Then Exit Do
+        If Not outs(k).Target Is Nothing Then
+            outs(k).Pos = EX_F(k).Start & "," & (EX_F(k).Finish - EX_F(k).Start + 1)
+            AddLink outs(k), depth, "Output", True, k
+        End If
+        If Not EX_F(k).Hits Is Nothing Then
+            lk = blank
+            lk.IsOutput = True
+            Set lk.Target = EX_F(k).Hits
+            lk.Pos = EX_F(k).Start & "," & (EX_F(k).Finish - EX_F(k).Start + 1)
+            lk.Label = EX_F(k).Name & " used  >  " & AreasText(lk.Target, cell) & "   (" & HitsText(k) & ")"
+            AddLink lk, depth, HitsName(k), True, k
+        End If
+        NewLine LINE_END, depth, ""
+        depth = depth - 1
+    Loop
+End Sub
+
+' What to say next to a function's name.
+Private Function Remark(ByVal k As Long) As String
+    Dim s As String
+    If EX_F(k).Off Then
+        Remark = "not used"
+    ElseIf Len(EX_F(k).Note) > 0 Then
+        Remark = EX_F(k).Note
+    ElseIf EX_F(k).HitOf > 0 And EX_F(k).HitCount = 0 Then
+        Remark = "no cells match"
+    ElseIf EX_F(k).Parent > 0 Then
+        s = EX_ArgName(EX_F(k).Parent, EX_F(k).ParentArg)
+        If Len(s) > 0 Then Remark = "gives " & EX_F(EX_F(k).Parent).Name & " its " & s
+    End If
+End Function
+
+Private Function HitsName(ByVal k As Long) As String
+    HitsName = IIf(EX_F(k).HitsWide, "Cells", "Rows")
+    Select Case EX_F(k).Name
+        Case "SUMIF", "SUMIFS": HitsName = HitsName & " added"
+        Case "COUNTIF", "COUNTIFS": HitsName = HitsName & " counted"
+        Case Else: HitsName = HitsName & " used"
+    End Select
+End Function
+
+Private Function HitsText(ByVal k As Long) As String
+    If EX_F(k).HitsCut Then
+        HitsText = "first " & Format$(EX_F(k).Hits.CountLarge, "#,##0") & " of " & Format$(EX_F(k).HitCount, "#,##0") & " matches"
+    Else
+        HitsText = Format$(EX_F(k).HitCount, "#,##0") & " of " & Format$(EX_F(k).HitOf, "#,##0")
+    End If
+End Function
+
+' Sales!C5, C8, C11:C12, ...
+Private Function AreasText(ByVal rng As Range, ByVal cell As Range) As String
+    Dim i As Long
+    AreasText = ShortAddress(rng.Areas(1), cell)
+    For i = 2 To rng.Areas.Count
+        If i > 4 Then AreasText = AreasText & ", ...": Exit For
+        AreasText = AreasText & ", " & rng.Areas(i).Address(False, False)
     Next i
-    If outs = 0 Then Exit Sub
-    own = mCount - outs
-    room = MAX_ITEMS - IIf(outs > MAX_ITEMS \ 2, MAX_ITEMS \ 2, outs)
-    ReDim a(1 To mCount)
-    For pass = 1 To 3                   ' own links that fit, outputs, own links that don't
-        k = 0
-        If pass = 2 Then mFirstOutput = n + 1
-        For i = 1 To mCount
-            If Not mLinks(i).IsOutput Then k = k + 1
-            If mLinks(i).IsOutput = (pass = 2) Then
-                If pass = 2 Or (k <= room) = (pass = 1) Then n = n + 1: a(n) = mLinks(i)
-            End If
-        Next i
-    Next pass
-    mLinks = a
+End Function
+
+' "G30   =   1250.5" and "A5:A8   (4 cells)" in two parts.
+Private Sub SplitLabel(ByRef lk As TLink)
+    Dim p As Long, s As String
+    s = lk.Label
+    If lk.IsOutput Then s = Mid$(s, InStr(s, "  >  ") + 5)
+    p = InStr(s, "   =   ")
+    If p > 0 Then
+        lk.Place = Left$(s, p - 1): lk.Shown = Mid$(s, p + 7)
+    Else
+        p = InStrRev(s, "   (")
+        If p > 0 Then
+            lk.Place = Left$(s, p - 1): lk.Shown = Mid$(s, p + 4)
+            lk.Shown = Left$(lk.Shown, Len(lk.Shown) - 1)
+        Else
+            lk.Place = s: lk.Shown = ""
+        End If
+    End If
 End Sub
 
 Private Function FormulaText(ByVal cell As Range) As String
@@ -502,7 +639,7 @@ Private Function ResolveLink(ByVal tok As String, ByVal cell As Range, ByRef lk 
 End Function
 
 ' The cells behind one reference in the formula, or Nothing.
-Private Function RangeOf(ByVal tok As String, ByVal cell As Range) As Range
+Public Function RangeOf(ByVal tok As String, ByVal cell As Range) As Range
     Dim p As Long, prefix As String, rng As Range, evalText As String
     If Left$(tok, 1) = "[" And BangPos(tok) = 0 Then
         If cell.ListObject Is Nothing Then Exit Function
@@ -560,7 +697,7 @@ Private Function ValueText(ByVal rng As Range) As String
     ValueText = "   =   " & s
 End Function
 
-' ---------- lookups: the exact cell they return ----------
+' ---------- functions that pick a cell ----------
 
 Private Function ResolveLookup(ByVal callText As String, ByVal cell As Range, ByRef lk As TLink) As Boolean
     Dim blank As TLink, fn As String, t As String, rng As Range, args As Collection
@@ -568,10 +705,7 @@ Private Function ResolveLookup(ByVal callText As String, ByVal cell As Range, By
     fn = UCase$(BareName(Left$(callText, InStr(callText, "(") - 1)))
     If Not SafeToEvaluate(callText, cell.Worksheet) Then Exit Function
 
-    ' Evaluate does not know which cell it is working for, so fill that in.
-    t = Replace(callText, "COLUMN()", CStr(cell.Column), 1, -1, vbTextCompare)
-    t = Replace(t, "ROW()", CStr(cell.Row), 1, -1, vbTextCompare)
-    If InStr(t, "@") > 0 Or InStr(1, t, "[#This Row]", vbTextCompare) > 0 Then t = FillInRowRefs(t, cell)
+    t = InPlace(callText, cell)
 
     On Error GoTo NotFound
     Select Case fn
@@ -707,6 +841,14 @@ Private Function StepByStep(ByVal ws As Worksheet, ByVal fn As String, ByVal arg
     End Select
 End Function
 
+' Evaluate does not know which cell it is working for, so fill that in.
+Public Function InPlace(ByVal t As String, ByVal cell As Range) As String
+    t = Replace(t, "COLUMN()", CStr(cell.Column), 1, -1, vbTextCompare)
+    t = Replace(t, "ROW()", CStr(cell.Row), 1, -1, vbTextCompare)
+    If InStr(t, "@") > 0 Or InStr(1, t, "[#This Row]", vbTextCompare) > 0 Then t = FillInRowRefs(t, cell)
+    InPlace = t
+End Function
+
 ' Replaces [@Col] style references by the address they mean for this cell.
 Private Function FillInRowRefs(ByVal t As String, ByVal cell As Range) As String
     Dim toks As Collection, i As Long, tok As Variant, r As Range
@@ -736,7 +878,7 @@ Private Function SAFE_FUNCTIONS() As String
         "DATE|DATEVALUE|YEAR|MONTH|DAY|WEEKDAY|WEEKNUM|EOMONTH|EDATE|TODAY|NOW|FILTER|SORT|SORTBY|UNIQUE|SEQUENCE|"
 End Function
 
-Private Function SafeToEvaluate(ByVal t As String, ByVal ws As Worksheet) As Boolean
+Public Function SafeToEvaluate(ByVal t As String, ByVal ws As Worksheet) As Boolean
     Dim tok As Variant
     If InStr(t, ":\") > 0 Or InStr(t, "\\") > 0 Or InStr(t, "://") > 0 Then Exit Function    ' closed source
     If Not OnlySafeCalls(t) Then Exit Function
@@ -791,14 +933,14 @@ Private Function NameIsSafe(ByVal tok As String, ByVal ws As Worksheet) As Boole
     End If
 End Function
 
-Private Function TryRange(ByVal ws As Worksheet, ByVal txt As String) As Range
+Public Function TryRange(ByVal ws As Worksheet, ByVal txt As String) As Range
     If Len(txt) = 0 Or Len(txt) > 255 Then Exit Function
     If Not SafeToEvaluate(txt, ws) Then Exit Function
     On Error Resume Next
     Set TryRange = ws.Evaluate(txt)
 End Function
 
-Private Function BareName(ByVal fn As String) As String
+Public Function BareName(ByVal fn As String) As String
     BareName = Replace(Replace(fn, "_xlfn.", "", 1, -1, vbTextCompare), "_xlws.", "", 1, -1, vbTextCompare)
 End Function
 
@@ -818,7 +960,7 @@ End Function
 
 ' Splits a formula into the references, names and lookup calls it uses, in order.
 ' Each item: text, start position, length, True for a lookup call.
-Private Function ExtractRefs(ByVal f As String) As Collection
+Public Function ExtractRefs(ByVal f As String) As Collection
     Dim out As New Collection, i As Long, n As Long, c As String, s As Long, j As Long
     n = Len(f)
     i = 2
@@ -941,12 +1083,12 @@ Private Function IsConstant(ByVal w As String) As Boolean
     If UCase$(w) = "TRUE" Or UCase$(w) = "FALSE" Then IsConstant = True
 End Function
 
-Private Function IsWordChar(ByVal c As String) As Boolean
+Public Function IsWordChar(ByVal c As String) As Boolean
     If Len(c) = 0 Then Exit Function
     IsWordChar = (c Like "[A-Za-z0-9_.$\?]") Or AscW(c) > 127 Or AscW(c) < 0
 End Function
 
-Private Function SkipWord(ByVal f As String, ByVal i As Long) As Long
+Public Function SkipWord(ByVal f As String, ByVal i As Long) As Long
     Do While IsWordChar(Mid$(f, i, 1))
         i = i + 1
     Loop
@@ -954,7 +1096,7 @@ Private Function SkipWord(ByVal f As String, ByVal i As Long) As Long
 End Function
 
 ' i is on the opening quote; returns the position after the closing one.
-Private Function SkipQuoted(ByVal f As String, ByVal i As Long, ByVal q As String) As Long
+Public Function SkipQuoted(ByVal f As String, ByVal i As Long, ByVal q As String) As Long
     i = i + 1
     Do While i <= Len(f)
         If Mid$(f, i, 1) = q Then
@@ -970,7 +1112,7 @@ Private Function SkipQuoted(ByVal f As String, ByVal i As Long, ByVal q As Strin
     SkipQuoted = i
 End Function
 
-Private Function SkipArray(ByVal f As String, ByVal i As Long) As Long
+Public Function SkipArray(ByVal f As String, ByVal i As Long) As Long
     Do While i <= Len(f)
         If Mid$(f, i, 1) = """" Then
             i = SkipQuoted(f, i, """")
@@ -983,7 +1125,7 @@ Private Function SkipArray(ByVal f As String, ByVal i As Long) As Long
     SkipArray = i + 1
 End Function
 
-Private Function SkipBrackets(ByVal f As String, ByVal i As Long) As Long
+Public Function SkipBrackets(ByVal f As String, ByVal i As Long) As Long
     Dim depth As Long, c As String
     Do While i <= Len(f)
         c = Mid$(f, i, 1)
@@ -1000,7 +1142,7 @@ Private Function SkipBrackets(ByVal f As String, ByVal i As Long) As Long
     SkipBrackets = i
 End Function
 
-Private Function SkipError(ByVal f As String, ByVal i As Long) As Long
+Public Function SkipError(ByVal f As String, ByVal i As Long) As Long
     Dim e As Variant
     For Each e In Array("#REF!", "#N/A", "#NAME?", "#VALUE!", "#DIV/0!", "#NUM!", "#NULL!", "#SPILL!", "#CALC!")
         If StrComp(Mid$(f, i, Len(e)), e, vbTextCompare) = 0 Then
@@ -1021,6 +1163,40 @@ Public Function FJ_Test_List(ByVal cell As Range) As String
     For i = 1 To mCount
         FJ_Test_List = FJ_Test_List & IIf(i > 1, " | ", "") & mLinks(i).Label
     Next i
+End Function
+
+' The list as it is shown: NAME (remark) { argument: place = value | ... }
+Public Function FJ_Test_Lines(ByVal cell As Range) As String
+    Dim i As Long, s As String, first As Boolean
+    CollectLinks cell
+    first = True
+    For i = 1 To mLineCount
+        With mLines(i)
+            If .Kind = LINE_END Then
+                s = s & " }": first = False
+            Else
+                If Not first Then s = s & " | "
+                If Not .Used Then s = s & "-"
+                If .Kind = LINE_FUNCTION Then
+                    s = s & .Name & IIf(Len(.Place) > 0, " (" & .Place & ")", "") & " { ": first = True
+                Else
+                    s = s & IIf(Len(.Name) > 0, .Name & ": ", "") & .Place & " = " & .Shown: first = False
+                End If
+            End If
+        End With
+    Next i
+    FJ_Test_Lines = s
+End Function
+
+' The list as a picture, with one link marked. tall: height in pixels, 0 for all of it.
+Public Function FJ_Test_Picture(ByVal cell As Range, ByVal sel As Long, ByVal tall As Long) As Object
+    Dim w As Long, h As Long
+    CollectLinks cell
+    PN_Layout mLines, mLineCount, OV_Dpi(Application.hwnd), w, h
+    If tall = 0 Or tall > h Then tall = h
+    Set FJ_Test_Picture = PN_Picture(w, tall, PN_TopFor(sel, 0, tall, h), sel)
+    PN_Forget
+    ForgetLinks
 End Function
 
 ' The parts of the formula that would be highlighted for each link.

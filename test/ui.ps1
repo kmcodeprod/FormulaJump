@@ -14,7 +14,7 @@ try {
   Open-AddIn; $xl.Visible=$true; $xl.WindowState=-4143; $xl.Left=60; $xl.Top=60; $xl.Width=760; $xl.Height=430
   $b.Activate(); $a.Activate(); [void][N]::SetForegroundWindow([IntPtr]$xl.Hwnd); Start-Sleep -Milliseconds 600
   $top=[IntPtr]$xl.Hwnd
-  . "$PSScriptRoot\ui-common.ps1"
+  . "$PSScriptRoot\ui-common.ps1"; Add-Type -AssemblyName System.Windows.Forms; function Screen-Bottom { [Windows.Forms.Screen]::FromHandle($top).WorkingArea.Bottom }
   [void](FJ 'OV_Test_Keep')
   $want=Px $a.Range('C4'); $under=Px $a.Range('C6'); $land=$null
 
@@ -28,8 +28,8 @@ try {
   $m=Marks; Check 'formula view and cell highlight shown' $m.Count 3
   $ok=$false; foreach($x in $m){ $q=[N]::Rect($x); if([Math]::Abs($q.L-$want[0]) -le 3 -and [Math]::Abs($q.T-$want[1]) -le 3 -and [Math]::Abs($q.Rt-$want[2]) -le 4 -and [Math]::Abs($q.B-$want[3]) -le 4){ $ok=$true } }
   Check 'highlight sits on C4' $ok $true
-  Key 27; Finish-Snap; Dbl 'C6'; Check 'list opens a second time' (Wait { (Picker).Count -eq 1 }) $true
-  $row=($r.B-$r.T)/3.4; [N]::Move([N]::Child((Picker)[0],'F3 Server'),$r.L+60,[int]($r.T+$row*1.35)); Start-Sleep -Milliseconds 400
+  Key 27; Finish-Snap; Check 'Windows rounds the corners' (FJ 'PN_Test_Corners') 1; Dbl 'C6'; Check 'list opens a second time' (Wait { (Picker).Count -eq 1 }) $true
+  [N]::Move([N]::Child((Picker)[0],'F3 Server'),$r.L+60,[int]($r.T+66*[N]::GetDpiForWindow($top)/96)); Start-Sleep -Milliseconds 400
   Check 'mouse over line 2: only the formula view' (Marks).Count 1
   Snap "$files\ui2.png"
   Key 13; Finish-Snap
@@ -42,7 +42,7 @@ try {
   Check 'Return goes back' (FJ 'FJ_Test_Where') "[$($b.Name)]Model!C6"; Check 'Return button gone' (Ret).Count 0
   Check 'Undo still works' $xl.CommandBars.GetEnabledMso('Undo') $true; $xl.Undo(); Check 'undo removed the typed value' "$($a.Range('B9').Value2)" ''
 
-  Dbl 'C7'; Check 'list for the long formula' (Wait { (Picker).Count -eq 1 }) $true; Key 40; Key 40; Key 40; Snap "$files\ui4.png"
+  Dbl 'C7'; Check 'list for the long formula' (Wait { (Picker).Count -eq 1 }) $true; $q=[N]::Rect((Picker)[0]); Check 'a long list stays on the screen' ($q.T -ge 0 -and $q.B -le (Screen-Bottom)) $true; Key 35; Key 36; Key 40; Key 40; Key 40; Snap "$files\ui4.png"
   $bar=[N]::Rect([N]::Child($top,'EXCEL<')); $in=@(Marks | Where-Object { $q=[N]::Rect($_); $q.T -ge $bar.T -and $q.B -le $bar.B -and $q.L -ge $bar.L -and $q.Rt -le $bar.Rt }).Count
   Check 'formula highlight stays inside the formula bar' $in 1
   Key 27; Finish-Snap; Check 'Esc closes and stays' "$((Picker).Count) $((Marks).Count) $(FJ 'FJ_Test_Where')" "0 0 [$($b.Name)]Model!C7"
@@ -50,7 +50,7 @@ try {
   [void](Wait { (Ret).Count -eq 1 }); [void]$a.Range('E8').Select(); Start-Sleep -Milliseconds 200; Check 'Return hides when you move on' (Ret).Count 0
   # zoomed, with frozen panes, and a multi-cell range
   [void]$a.Range('B4').Select(); $xl.ActiveWindow.FreezePanes=$true; $xl.ActiveWindow.Zoom=130; $xl.ScreenUpdating=$true; Start-Sleep -Milliseconds 2500
-  [N]::Screen($top,"$files\ui6.png",620); Dbl 'C7'; [void](Wait { (Picker).Count -eq 1 }); Key 40; Key 40; Start-Sleep -Milliseconds 800; Snap "$files\ui5.png"
+  [N]::Screen($top,"$files\ui6.png",620); Dbl 'C7'; [void](Wait { (Picker).Count -eq 1 }); 1..6 | ForEach-Object { Key 40 }; Start-Sleep -Milliseconds 800; Snap "$files\ui5.png"
   $marks=@(Marks | ForEach-Object { $q=[N]::Rect($_); ,@($q.L,$q.T,$q.Rt,$q.B) }); Key 27
   $want=Px $a.Range('E4:E9'); $ok=@($marks | Where-Object { [Math]::Abs($_[0]-$want[0]) -le 3 -and [Math]::Abs($_[1]-$want[1]) -le 3 -and [Math]::Abs($_[2]-$want[2]) -le 4 -and [Math]::Abs($_[3]-$want[3]) -le 4 }).Count
   Check 'highlight fits E4:E9 at 130% with frozen panes' $ok 2

@@ -42,6 +42,13 @@ Public Function ListTime(ByVal addr As String) As Double
     Set c = ThisWorkbook.Worksheets(1).Range(addr)
     t = Ms(): s = Application.Run("'FormulaJump.xlam'!FJ_Test_List", c): ListTime = Ms() - t
 End Function
+Public Function DrawTime(ByVal addr As String, ByVal n As Long) As Double
+    Dim t As Double, c As Range, i As Long, p As Object
+    Set c = ThisWorkbook.Worksheets(1).Range(addr)
+    t = Ms()
+    For i = 1 To n: Set p = Application.Run("'FormulaJump.xlam'!FJ_Test_Picture", c, 2, 700): Next i
+    DrawTime = (Ms() - t) / n
+End Function
 Public Function PreviewTime(ByVal n As Long) As Double
     Dim t As Double, i As Long
     t = Ms()
@@ -64,7 +71,10 @@ try {
   $a.Range('A2').Formula2 = $long
   $a.Range('A3').Formula2 = '=VLOOKUP(199999,E:F,2,FALSE)+XLOOKUP(199998,E:E,F:F)+INDEX(F:F,MATCH(199997,E:E,0))'
   $many = '=0'; for ($i = 1; $i -le 60; $i++) { $many += "+VLOOKUP($(199000+$i),E:F,2,FALSE)" }; $a.Range('A4').Formula2 = $many
+  $a.Range('A6').Formula2 = '=SUMIFS(F:F,E:E,">100",E:E,"<150000")+SUMIF(E1:E200000,150001,F1:F200000)'
+  $a.Range('A7').Formula2 = '=IF(SUMPRODUCT((E1:E200000>5)*F1:F200000)>10,SUMIF(H1:H50000,">9000",E1:E50000),VLOOKUP(5,E:F,2,FALSE))'
   $heavy = '=0'; for ($i = 1; $i -le 40; $i++) { $heavy += "+INDEX(F1:F200000,SUMPRODUCT((E1:E200000=$(100000+$i))*(F1:F200000>$i)*ROW(E1:E200000)))" }; $a.Range('A5').Formula2 = $heavy
+  $calm = 0; for ($i = 0; $i -lt 60 -and $calm -lt 5; $i++) { Start-Sleep -Milliseconds 200; try { if ($xl.Ready -eq $true) { $calm++ } else { $calm = 0 } } catch { $calm = 0 } }   # Excel turns requests away while it works on that one
   $xl.Visible = $true; $xl.WindowState = -4143; $xl.Width = 760; $xl.Height = 430; [void][N]::SetForegroundWindow([IntPtr]$xl.Hwnd); Start-Sleep -Milliseconds 500
 
   Limit 'opening the add-in' (V 'OpenTime' $xlam) 500 'ms'
@@ -86,13 +96,14 @@ try {
   Limit 'extra time per sheet switch' (($on.sheets - $off.sheets) / $jobs.sheets * 1000) 250 'us'
   Limit 'recalculation slower by' (($on.calc / $off.calc - 1) * 100) 8 '%'
 
-  foreach ($c in @('A1', 'short formula', 60), @('A2', '7,900-character formula, 380+ links', 1000), @('A3', 'lookups in 200,000 rows', 150), @('A4', '60 lookups in 200,000 rows', 600), @('A5', '40 very slow lookups', 900)) {
+  foreach ($c in @('A1', 'short formula', 60), @('A2', '7,900-character formula, 380+ links', 1000), @('A3', 'lookups in 200,000 rows', 150), @('A4', '60 lookups in 200,000 rows', 600), @('A5', '40 very slow lookups', 900), @('A6', 'rows of two SUMIFs in 200,000 rows', 150), @('A7', 'IF with a slow test, and a SUMIF', 150)) {
     $best = 1e9; foreach ($i in 1..3) { $best = [Math]::Min($best, (V 'ListTime' $c[0])) }; Limit "building the list: $($c[1])" $best $c[2] 'ms' }
 
+  Limit 'drawing the longest list' ((V 'DrawTime' 'A2' 3) - (V 'ListTime' 'A2')) 60 'ms'
   [void](V 'ListTime' 'A3'); [void](V 'PreviewTime' 5); Limit 'moving one line in the list, lookups' (V 'PreviewTime' 30) 25 'ms'
   [void](V 'ListTime' 'A2'); Limit 'moving one line in the list, longest formula' (V 'PreviewTime' 10) 80 'ms'
   $g0 = [G]::GetGuiResources($proc.Handle, 0); $u0 = [G]::GetGuiResources($proc.Handle, 1); $proc.Refresh(); $m0 = $proc.PrivateMemorySize64
-  [void](V 'ListTime' 'A3'); [void](V 'PreviewTime' 400); [void](V 'ListTime' 'A3'); $proc.Refresh()
+  [void](V 'ListTime' 'A3'); [void](V 'PreviewTime' 400); [void](V 'DrawTime' 'A3' 100); [void](V 'ListTime' 'A3'); $proc.Refresh()
   Limit 'graphics items left behind after 400 moves' ([G]::GetGuiResources($proc.Handle, 0) - $g0) 5 ''
   Limit 'windows left behind after 400 moves' ([G]::GetGuiResources($proc.Handle, 1) - $u0) 5 ''
   Limit 'memory growth after 400 moves' (($proc.PrivateMemorySize64 - $m0) / 1MB) 5 'MB'

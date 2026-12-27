@@ -41,6 +41,8 @@ try {
   $vb.Name = 'FormulaJump'
   [void]$vb.VBComponents.Import((Join-Path $tmp 'modFormulaJump.bas'))
   [void]$vb.VBComponents.Import((Join-Path $tmp 'modOverlay.bas'))
+  [void]$vb.VBComponents.Import((Join-Path $tmp 'modExplain.bas'))
+  [void]$vb.VBComponents.Import((Join-Path $tmp 'modPanel.bas'))
   foreach ($name in 'frmPicker', 'frmReturn') {
     $form = $vb.VBComponents.Add(3)
     $form.Name = $name
@@ -50,7 +52,6 @@ try {
     if ($form.CodeModule.CountOfLines) { $form.CodeModule.DeleteLines(1, $form.CodeModule.CountOfLines) }
     $form.CodeModule.AddFromString([IO.File]::ReadAllText((Join-Path $tmp "$name.txt")))
   }
-  [void]$vb.VBComponents.Import((Join-Path $tmp 'clsRow.cls'))
   [void]$vb.VBComponents.Import((Join-Path $tmp 'clsAppEvents.cls'))
   if ($vb.VBComponents.Item('clsAppEvents').Type -ne 2) { throw 'clsAppEvents was not imported as a class.' }
   $vb.VBComponents.Item($wb.CodeName).CodeModule.AddFromString((Get-Content (Join-Path $tmp 'ThisWorkbook.txt') -Raw))

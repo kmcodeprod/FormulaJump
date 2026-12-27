@@ -4,7 +4,7 @@
 
 FormulaJump is a free add-in for Excel on Windows. It is an early version, so please [report anything that goes wrong](https://github.com/kmcodeprod/FormulaJump/issues).
 
-![The list under a formula cell, with C4 highlighted in the sheet and in the formula](docs/menu.png)
+![Double-clicking an XLOOKUP opens a list of its cells. Each one lights up in the formula. Jumping to the output cell and clicking Return goes back to the list.](docs/simple.gif)
 
 ## The problem
 
@@ -22,15 +22,23 @@ Double-click a cell with a formula:
 
 - **One link:** you go straight there.
 - **Several links:** a list shows each one with its current value. Move through it with the mouse or arrow keys, then click, press Enter or press its number.
-- **See what you're picking:** as you move through the list, the matching part of the formula lights up in yellow in Excel's formula bar, and so does the cell if it's on the same sheet.
-- **Output cells:** for VLOOKUP, HLOOKUP, LOOKUP, XLOOKUP, INDEX, OFFSET and INDIRECT, a separate section at the bottom of the list, **Output**, gives the cell the function picked. That cell isn't written in the formula. Each of these functions gets its own line, even inside another function such as SUMIF.
+- **What each link is for:** every function has its own box, and each link shows its argument name, such as `lookup_value` or `sum_range`. A function inside another one sits in a box inside a box, so you can see where each one ends.
+- **See what you're picking:** the matching part of the formula lights up in orange in Excel's formula bar, and so does the cell if it's on the same sheet.
+- **Output:** for VLOOKUP, HLOOKUP, LOOKUP, XLOOKUP, INDEX, OFFSET and INDIRECT, an **Output** line gives the cell the function picked. That cell isn't written in the formula.
+- **Rows added:** for SUMIF, SUMIFS, COUNTIF, COUNTIFS, AVERAGEIF, AVERAGEIFS, MAXIFS and MINIFS, a line gives the cells that matched, and going to it selects just those cells.
+- **Which branch was used:** for IF, IFS, CHOOSE, SWITCH, IFERROR and IFNA, the parts that weren't used are grey.
 - **Going back:** click the **Return** button under the cell you landed on, or press **Ctrl+Shift+Backspace**. The list opens again, so you can go straight to the next link.
 - **On and off:** the **FormulaJump** tab in Excel has a button to switch it off and on, plus two options.
 
+### A longer formula
+
+This one has a SUMIFS and an XLOOKUP inside an IF. The list shows which rows the SUMIFS added up, which cell the XLOOKUP picked, and which part of the IF wasn't used.
+
+![A list with a box for each function. Rows added selects the three rows the SUMIFS used, and Return goes back to the list.](docs/advanced.gif)
+
+### The FormulaJump tab
+
 ![The FormulaJump tab](docs/tab.png)
-
-![Return button under the cell](docs/return.png)
-
 It works with:
 
 - cells and ranges on the same sheet or other sheets
@@ -39,7 +47,7 @@ It works with:
 
 ## It never changes your workbook
 
-FormulaJump only shows and jumps. It never edits values, formulas, formatting or sheets, and never saves a file. The yellow highlights and the Return button are drawn on top of Excel, not in your sheet. If a link goes to a hidden sheet, it tells you and leaves the sheet hidden.
+FormulaJump only shows and jumps. It never edits values, formulas, formatting or sheets, and never saves a file. The orange highlights and the Return button are drawn on top of Excel, not in your sheet. If a link goes to a hidden sheet, it tells you and leaves the sheet hidden.
 
 An automatic test checks this by comparing every part of a workbook file before and after using the add-in.
 
@@ -75,7 +83,9 @@ FormulaJump does nothing until you double-click a cell. It has no background wor
 
 - Double-clicking a formula that has links no longer edits the cell. Press **F2** to edit.
 - The exact cell of a lookup isn't listed when its source workbook is closed, or when the lookup uses a custom function or a name made by LET.
-- In a formula with many slow lookups, only the exact cells found in the first quarter of a second are listed.
+- In a formula with many slow functions, only the output cells and matching rows found in the first quarter of a second are listed.
+- **Rows added** lists up to 50 separate groups of cells, and says so when there are more. It isn't shown for closed workbooks, for names made by LET, or when a condition is a list such as `{"a","b"}`.
+- The branch an IF used isn't marked when its test is very large, or uses a custom function or a name made by LET.
 - The Return button goes away when you select another cell, and doesn't follow the cell when you scroll. **Ctrl+Shift+Backspace** still works.
 - Links between files in a personal OneDrive work. Links to files on SharePoint haven't been tested yet.
 - Dark Excel themes and screen scaling other than 100% haven't been tested yet.
@@ -95,7 +105,7 @@ FormulaJump collects no data and has no online service. It opens another workboo
 
 Found a bug or have an idea? [Open an issue](https://github.com/kmcodeprod/FormulaJump/issues). Please don't attach confidential workbooks. A made-up formula that shows the problem is enough.
 
-To change the code, fork this repository and open a pull request. The code is in `src`. `build.ps1` builds the add-in, `test/viewonly.ps1` proves nothing in a workbook changes, `test/test.ps1` checks how formulas are read, `test/ui.ps1` tests real double-clicks, `test/speed.ps1` checks that Excel stays fast, and `test/privacy.ps1` checks that no personal details are published. Changes that let the add-in edit a workbook won't be accepted. Building needs **Trust access to the VBA project object model** turned on in Excel's Trust Center. Turn it off again when you're done.
+To change the code, fork this repository and open a pull request. The code is in `src`. `build.ps1` builds the add-in, `test/viewonly.ps1` proves nothing in a workbook changes, `test/test.ps1` and `test/explain.ps1` check how formulas are read, `test/ui.ps1` tests real double-clicks, `test/speed.ps1` checks that Excel stays fast, and `test/privacy.ps1` checks that no personal details are published. Changes that let the add-in edit a workbook won't be accepted. Building needs **Trust access to the VBA project object model** turned on in Excel's Trust Center. Turn it off again when you're done.
 
 ## Licence
 

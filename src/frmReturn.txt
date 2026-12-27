@@ -27,7 +27,7 @@ Public Sub Offer(ByVal text As String, ByVal landed As Range)
         .Font.Name = "Segoe UI": .Font.Size = fs: .WordWrap = False
         .Caption = "  " & ChrW(&H21A9) & "  " & text & "  "
         .AutoSize = True: .AutoSize = False
-        .BackStyle = 1: .BackColor = OV_Yellow()
+        .BackStyle = 1: .BackColor = OV_Fill()
         .ControlTipText = "Go back to where you were (Ctrl+Shift+Backspace)"
         w = CLng((.Width + 4) * dpi / 72) * 72 / dpi
         .Move 0, 1.5, w, 16.5
@@ -36,12 +36,13 @@ Public Sub Offer(ByVal text As String, ByVal landed As Range)
     With mClose
         .Font.Name = "Segoe UI": .Font.Size = fs: .TextAlign = 2
         .Caption = ChrW(&HD7)
-        .BackStyle = 1: .BackColor = OV_Yellow()
+        .BackStyle = 1: .BackColor = OV_Fill()
         .ControlTipText = "Hide this button"
         .Move w, 1.5, 16.5, 16.5
     End With
     w = w + 16.5: h = 20.25
-    Me.BackColor = OV_Yellow()
+    Me.BackColor = OV_Fill()
+    Me.BorderStyle = 0
 
     ' Under the last visible row of what was jumped to.
     Set pn = OV_PaneOf(landed.Areas(1))
@@ -67,6 +68,7 @@ Public Sub Offer(ByVal text As String, ByVal landed As Range)
     If X < area.Left Then X = area.Left
     If yBottom + hp + 2 > area.Bottom Then yBottom = yTop - hp - 4
     SetWindowPos hwnd, 0, X, yBottom + 2, wp, hp, &H20 Or &H10
+    PN_RoundWindow hwnd, True
     SetForegroundWindow Application.hwnd              ' typing goes to Excel, not the button
 End Sub
 

@@ -29,12 +29,12 @@ try {
   foreach($x in @('A1','k'),@('B1','v'),@('A2','a'),@('A3','b'),@('B2','10'),@('B3','20')){ $d.Range($x[0]).Formula2=$x[1] }
   $h.Range('A1').Formula2='99'; $a.Range('G30').Formula2='1250.5'; $a.Range('G30').Interior.Color=0x00FF00; $a.Range('G30').NumberFormat='0.000'
   $a.Range('A1').Formula2='=ROUND(G30*Data!$B$2,2)-2.04'; $a.Range('A2').Formula2='=VLOOKUP("b",Data!A1:B3,2,FALSE)+G30'; $a.Range('A3').Formula2='=SUM(OFFSET(Data!A1,1,1,2,1))+INDIRECT("Data!B3")'
-  $a.Range('A4').Formula2='=FILTER(Data!B2:B3,Data!B2:B3>5)'; $a.Range('A7').Formula2='=G30+Secret!A1'; $a.Range('A8').Formula2='=G30+[src.xlsx]Src!A1'
+  $a.Range('A4').Formula2='=FILTER(Data!B2:B3,Data!B2:B3>5)'; $a.Range('A9').Formula2='=IF(G30>1,SUMIF(Data!A1:A3,"b",Data!B1:B3),COUNTIFS(Data!A:A,"a"))'; $a.Range('A7').Formula2='=G30+Secret!A1'; $a.Range('A8').Formula2='=G30+[src.xlsx]Src!A1'
   $h.Visible=0; $s.Close($false); $b.SaveAs("$dir\main.xlsx",51); $srcHash=(HashOf "$dir\src.xlsx"); $mainHash=(HashOf "$dir\main.xlsx")
   Open-AddIn; $b.Activate(); $xl.CalculateFull(); $b.Save(); $mainHash=(HashOf "$dir\main.xlsx")
   $b.SaveCopyAs("$dir\before.xlsx"); $modeBefore="$($xl.Calculation) $($xl.EnableEvents) $($xl.AutomationSecurity) $($xl.EditDirectlyInCell)"
   $jumps=0
-  foreach($c in 'A1','A2','A3','A4'){ $n=@(([string](FJ 'FJ_Test_List' $a.Range($c))) -split ' \| ').Count
+  foreach($c in 'A1','A2','A3','A4','A9'){ $n=@(([string](FJ 'FJ_Test_List' $a.Range($c))) -split ' \| ').Count
     for($i=1;$i -le $n;$i++){ $b.Activate(); $a.Activate(); [void](FJ 'FJ_Test_List' $a.Range($c)); [void](FJ 'FJ_Preview' $i); [void](FJ 'FJ_Test_Go' $a.Range($c) $i); [void](FJ 'FJ_Back'); $jumps++ } }
   Check 'Excel sees no unsaved change after jumps' $b.Saved $true
   # hidden sheet: must stay hidden

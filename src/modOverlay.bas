@@ -52,7 +52,7 @@ Private Declare PtrSafe Function TextOutW Lib "gdi32" (ByVal dc As LongPtr, ByVa
 Private Declare PtrSafe Function GetTextExtentPoint32W Lib "gdi32" (ByVal dc As LongPtr, ByVal s As LongPtr, ByVal n As Long, sz As POINTAPI) As Long
 
 Private Const TITLE_TEXT As String = "FormulaJumpOverlay"
-Private Const MAX_BOXES As Long = 8
+Private Const MAX_BOXES As Long = 30
 
 Private mBar As LongPtr            ' the formula view
 Private mBarRect As RECT           ' Excel's formula bar on the screen
@@ -72,8 +72,9 @@ Private mFace As String, mDpi As Long, mPitch As Double, mShown As Long, mLines 
 Private mLineOf() As Long, mXOf() As Double, mWidths() As Double
 Private mCells As Collection       ' the cell highlights
 
-Public Function OV_Yellow() As Long
-    OV_Yellow = RGB(255, 224, 64)
+' The highlight colour, everywhere.
+Public Function OV_Fill() As Long
+    OV_Fill = RGB(252, 221, 189)
 End Function
 
 Public Function OV_Dpi(ByVal hwnd As LongPtr) As Long
@@ -167,7 +168,7 @@ Public Sub OV_ShowCells(ByVal rng As Range)
     Next k
 End Sub
 
-' A see-through yellow fill, plus a solid frame around it.
+' A see-through orange fill, plus a solid frame around it.
 Private Sub DrawBox(ByRef r As RECT)
     Dim scr As LongPtr, dc As LongPtr, bmp As LongPtr, old As LongPtr, w As Long, h As Long, t As Long
     Dim whole As RECT, inner As RECT
@@ -181,8 +182,8 @@ Private Sub DrawBox(ByRef r As RECT)
     dc = CreateCompatibleDC(scr)
     bmp = CreateCompatibleBitmap(scr, w, h)
     old = SelectObject(dc, bmp)
-    Paint dc, whole, OV_Yellow()
-    Present r.Left - t \ 2, r.Top - t \ 2, w, h, dc, 0, &H700000, 2        ' about 45% solid
+    Paint dc, whole, RGB(230, 126, 0)
+    Present r.Left - t \ 2, r.Top - t \ 2, w, h, dc, 0, &H300000, 2        ' a light tint, so the number stays easy to read
     Paint dc, whole, RGB(230, 126, 0)
     If inner.Right > inner.Left And inner.Bottom > inner.Top Then Paint dc, inner, KEY_COLOR
     Present r.Left - t \ 2, r.Top - t \ 2, w, h, dc, KEY_COLOR, 0, 1
@@ -558,7 +559,7 @@ Public Sub OV_ShowFormula(ByVal f As String, ByVal parts As String)
             slot = 2 * mDpi / 96 + (mLineOf(i) - top) * mPitch
             r.Left = CLng(mTextLeft - mBox.Left + mXOf(i)): r.Right = CLng(mTextLeft - mBox.Left + mXOf(k) + mWidths(k))
             r.Top = CLng(slot) + 1: r.Bottom = CLng(slot + mPitch) - 1
-            If seen Then Tint dc, r Else Paint dc, r, OV_Yellow()
+            If seen Then Tint dc, r Else Paint dc, r, OV_Fill()
             i = k
         End If
         i = i + 1
@@ -583,7 +584,7 @@ Private Function IsDark() As Boolean
     IsDark = (mBack And 255) + (mBack \ 256 And 255) + (mBack \ 65536 And 255) < 380
 End Function
 
-' Yellow behind Excel's own text. In a dark theme the text is light, so it gets a see-through layer instead.
+' Orange behind Excel's own text. In a dark theme the text is light, so it gets a see-through layer instead.
 Private Sub Tint(ByVal dc As LongPtr, ByRef r As RECT)
     Dim b As LongPtr, bmp As LongPtr, old As LongPtr, full As RECT, w As Long, h As Long
     w = r.Right - r.Left: h = r.Bottom - r.Top
@@ -592,7 +593,7 @@ Private Sub Tint(ByVal dc As LongPtr, ByRef r As RECT)
     bmp = CreateCompatibleBitmap(dc, w, h)
     old = SelectObject(b, bmp)
     full.Right = w: full.Bottom = h
-    Paint b, full, OV_Yellow()
+    Paint b, full, OV_Fill()
     If IsDark() Then
         GdiAlphaBlend dc, r.Left, r.Top, w, h, b, 0, 0, w, h, &H600000
     Else

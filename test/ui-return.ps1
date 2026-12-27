@@ -13,30 +13,31 @@ try {
   $b.Activate(); $a.Activate(); [void]$a.Range('A10').Select(); $xl.ActiveWindow.FreezePanes=$true; $xl.ActiveWindow.ScrollRow=20
   [void][N]::SetForegroundWindow([IntPtr]$xl.Hwnd); Start-Sleep -Milliseconds 700; $top=[IntPtr]$xl.Hwnd
   . "$PSScriptRoot\ui-common.ps1"
-  $at="[$($b.Name)]Tests!"; $line=22*[N]::GetDpiForWindow($top)/96
+  $at="[$($b.Name)]Tests!"; function High($rows,$boxes){ (33+22*$rows+34*$boxes)*[N]::GetDpiForWindow($top)/96 }; function Near($a,$b){ [Math]::Abs($a-$b) -le 2 }
   function Open-List($cell){ Dbl $cell; $ok=Wait { (Picker).Count -eq 1 }; Check "list opens for $cell" $ok $true; if(-not $ok){ throw 'no list' } }
 
-  Open-List 'D24'; $h4=Height (Picker)[0]; Check 'list is under D24' (Under (Picker)[0] $a.Range('D24')) $true
+  Open-List 'D24'; $h4=Height (Picker)[0]; Check 'five lines in one box' (Near $h4 (High 5 1)) $true; Check 'list is under D24' (Under (Picker)[0] $a.Range('D24')) $true
   Key 51; Check 'line 3 goes to D5' (FJ 'FJ_Test_Where') "${at}D5"
   Check 'Return shows' (Wait { (Ret).Count -eq 1 }) $true; Check 'Return is under D5 in the frozen rows' (Under (Ret)[0] $a.Range('D5')) $true; [N]::Screen($top,"$files\r1.png",620)
   Click-Return; Check 'the list opens again' (Wait { (Picker).Count -eq 1 }) $true; Check 'same list, no Back line' (Height (Picker)[0]) $h4; Check 'under D24 again' (Under (Picker)[0] $a.Range('D24')) $true; [N]::Screen($top,"$files\r2.png",620)
   Key 13; Check 'the last choice was still marked' (FJ 'FJ_Test_Where') "${at}D5"
-  [void](Wait { (Ret).Count -eq 1 }); Click-Return; [void](Wait { (Picker).Count -eq 1 }); Key 52; Check 'another link from the reopened list' (FJ 'FJ_Test_Where') "${at}D4"
+  [void](Wait { (Ret).Count -eq 1 }); Click-Return; [void](Wait { (Picker).Count -eq 1 }); Key 53; Check 'another link from the reopened list' (FJ 'FJ_Test_Where') "${at}D4"
   [void](Wait { (Ret).Count -eq 1 }); Click-Return; [void](Wait { (Picker).Count -eq 1 }); Key 27; Check 'Esc stays on D24' "$(FJ 'FJ_Test_Where') $((Ret).Count)" "${at}D24 0"
 
+  Open-List 'D24'; Key 52; Check 'line 4 goes to the rows added' (FJ 'FJ_Test_Where') "[$($b.Name)]Sales!E5:E16"; [void](Wait { (Ret).Count -eq 1 }); Click-Return; Check 'and back to the list' (Wait { (Picker).Count -eq 1 }) $true; Key 27
   # An unrelated cell after a jump that wasn't returned from: no Back, and Return leads to the new cell
   Open-List 'D24'; Key 49; Check 'went to Sales' (FJ 'FJ_Test_Where') "[$($b.Name)]Sales!E5:E16"; $a.Activate()
-  Open-List 'D27'; Check 'unrelated cell has no Back line' ([Math]::Abs((Height (Picker)[0])-($h4-2*$line)) -le 2) $true
+  Open-List 'D27'; Check 'unrelated cell has no Back line' (Near (Height (Picker)[0]) (High 2 0)) $true
   Key 50; Check 'went to D6' (FJ 'FJ_Test_Where') "${at}D6"
   # A chain: D27 > D6 > D7, and back step by step
-  Open-List 'D6'; Check 'Back line after a real jump' ((Height (Picker)[0]) -gt $h4-2*$line+$line*0.8) $true; [N]::Screen($top,"$files\r3.png",620)
+  Open-List 'D6'; Check 'Back line after a real jump' (Near (Height (Picker)[0]) (High 3 0)) $true; [N]::Screen($top,"$files\r3.png",620)
   Key 50; Check 'went to D7' (FJ 'FJ_Test_Where') "${at}D7"; [void](Wait { (Ret).Count -eq 1 }); Click-Return
   Check 'back on D6 with its list' (Wait { (Picker).Count -eq 1 }) $true; Key 66; Check 'Back opens the list of D27' (Wait { (Picker).Count -eq 1 }) $true; Key 27; Check 'back on D27' (FJ 'FJ_Test_Where') "${at}D27"
   # One link only: straight there and straight back
   Dbl 'D29'; Check 'one link goes straight there' (Wait { (Ret).Count -eq 1 }) $true; Click-Return; Start-Sleep -Milliseconds 900; Check 'and back, with no list' "$(FJ 'FJ_Test_Where') $((Picker).Count)" "${at}D29 0"
 
   # The choices on the FormulaJump tab
-  [void](FJ 'FJ_Choose' 'Reopen' $false); Open-List 'D24'; Key 52; [void](Wait { (Ret).Count -eq 1 }); Click-Return; Start-Sleep -Milliseconds 900; Check 'no list after Return when unticked' "$(FJ 'FJ_Test_Where') $((Picker).Count)" "${at}D24 0"
+  [void](FJ 'FJ_Choose' 'Reopen' $false); Open-List 'D24'; Key 53; [void](Wait { (Ret).Count -eq 1 }); Click-Return; Start-Sleep -Milliseconds 900; Check 'no list after Return when unticked' "$(FJ 'FJ_Test_Where') $((Picker).Count)" "${at}D24 0"
   [void](FJ 'FJ_Choose' 'Highlight' $false); Open-List 'D24'; Key 40; Key 40; Check 'no highlights when unticked' (Marks).Count 0; Key 27
   [void](FJ 'FJ_Choose' 'On' $false); Dbl 'D24'; Start-Sleep -Milliseconds 900; Check 'off: no list' (Picker).Count 0
   [void](FJ 'FJ_Choose' 'On' $true); $a.Activate(); Open-List 'D24'; Key 27

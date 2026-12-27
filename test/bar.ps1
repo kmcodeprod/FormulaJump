@@ -1,9 +1,9 @@
-# Excel's formula bar must look exactly as Excel draws it, apart from yellow on the chosen link. Works off-screen.
+# Excel's formula bar must look exactly as Excel draws it, apart from orange on the chosen link. Works off-screen.
 . "$PSScriptRoot\common.ps1"
 [void][N]::SetProcessDpiAwarenessContext([IntPtr](-4))
 Add-Type -ReferencedAssemblies System.Drawing @"
-using System.Drawing; public static class Diff { public static string Where=""; // counts pixels that changed, and those that changed to something other than a yellow tint
- public static int[] Count(string a,string b,int L,int T,int R,int B){ int n=0,odd=0; using(var x=new Bitmap(a)) using(var y=new Bitmap(b)) for(int i=L;i<R;i++) for(int j=T;j<B;j++){ var p=x.GetPixel(i,j); var q=y.GetPixel(i,j); if(p.ToArgb()==q.ToArgb()) continue; n++; if(q.B>p.B||q.R>p.R||q.B>140) { odd++; if(odd<9) Where+=" "+i+","+j+":"+p.Name+">"+q.Name; } } return new[]{n,odd}; } }
+using System.Drawing; public static class Diff { public static string Where=""; // counts pixels that changed, and those that changed to something other than the orange tint
+ public static int[] Count(string a,string b,int L,int T,int R,int B){ int n=0,odd=0; using(var x=new Bitmap(a)) using(var y=new Bitmap(b)) for(int i=L;i<R;i++) for(int j=T;j<B;j++){ var p=x.GetPixel(i,j); var q=y.GetPixel(i,j); if(p.ToArgb()==q.ToArgb()) continue; n++; if(q.R!=(p.R&252)||q.G!=(p.G&221)||q.B!=(p.B&189)) { odd++; if(odd<9) Where+=" "+i+","+j+":"+p.Name+">"+q.Name; } } return new[]{n,odd}; } }
 "@
 New-TestExcel 58; $h0=$xl.FormulaBarHeight
 try {
@@ -21,7 +21,7 @@ try {
     $q=[N]::Rect($o[0]); Check "stays inside the bar: $name" "$($o.Count) $($q.T -ge $bar.T -and $q.B -le $bar.B -and $q.L -ge $bar.L -and $q.Rt -le $bar.Rt)" '1 True'
     [N]::Screen($top,"$files\bar-a.png",250); Shot "$files\bar-b.png" 250
     $z=[N]::Rect($top); $d=[Diff]::Count("$files\bar-a.png","$files\bar-b.png",$q.L-$z.L,$q.T-$z.T,$q.Rt-$z.L,$q.B-$z.T)   # the area FormulaJump draws on
-     Check "only yellow was added: $name" "$($d[0] -gt 100) $($d[1])" 'True 0'
+     Check "only orange was added: $name" "$($d[0] -gt 100) $($d[1])" 'True 0'
     [void](FJ 'OV_Close') } }
   Check 'one font for every formula' @($fonts | Select-Object -Unique).Count 1
   "stray pixels:$([Diff]::Where)"

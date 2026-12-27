@@ -1,5 +1,5 @@
 Option Explicit
-' The list of links under the double-clicked cell.
+' The list of links under the double-clicked cell. modPanel draws it; this window handles the mouse and keyboard.
 
 Private Type POINTAPI
     X As Long
@@ -21,149 +21,73 @@ Private Declare PtrSafe Function GetForegroundWindow Lib "user32" () As LongPtr
 Private Declare PtrSafe Function GetAsyncKeyState Lib "user32" (ByVal vKey As Long) As Integer
 Private Declare PtrSafe Sub Sleep Lib "kernel32" (ByVal ms As Long)
 
-Private Const EDGE As Single = 3
-Private Const ROW_PIXELS As Long = 22       ' at 100% scaling
-
-Private ROW_H As Single         ' a whole number of pixels, or Windows draws some lines larger than others
-Private mFontSize As Single
-Private mStart As Long
-
-Private mRows As Collection
+Private WithEvents mPic As MSForms.Image
 Private mLinks As Long          ' links in the list
 Private mTotal As Long          ' links, plus Back when offered
+Private mStart As Long
 Private mSel As Long
 Private mResult As Long
 Private mDone As Boolean
 Private mHwnd As LongPtr
-Private mWidth As Single
-Private mHeight As Single
-Private mX As Long
-Private mYTop As Long
-Private mYBottom As Long
-Private mLastX As Single
-Private mLastY As Single
-Private mLastRow As Long
+Private mScale As Double        ' pixels for each point
+Private mWide As Long, mTall As Long, mView As Long, mTop As Long      ' in pixels: the whole list, and the part that shows
+Private mX As Long, mYTop As Long, mYBottom As Long
+Private mLastX As Single, mLastY As Single
 
 ' Returns the link number, -1 for Back, 0 when dismissed.
-Public Function Ask(ByRef labels() As String, ByVal more As Long, ByVal firstOutput As Long, ByVal hasBack As Boolean, _
+Friend Function Ask(ByRef lines() As TLine, ByVal n As Long, ByVal links As Long, ByVal hasBack As Boolean, _
                     ByVal X As Long, ByVal yTop As Long, ByVal yBottom As Long, ByVal startAt As Long) As Long
-    Dim i As Long, y As Single, probe As MSForms.Label, moreAt As Long
-    Dim dpi As Long
-    dpi = OV_Dpi(Application.hwnd)
-    ROW_H = CLng(ROW_PIXELS * dpi / 96) * 72 / dpi
-    mFontSize = CLng(13 * dpi / 96) * 72 / dpi
-    Set mRows = New Collection
-    mLinks = UBound(labels)
+    Dim area As RECT, room As Long
+    mLinks = links
+    mTotal = links + IIf(hasBack, 1, 0)
     mStart = IIf(startAt >= 1 And startAt <= mLinks, startAt, 1)
     mX = X: mYTop = yTop: mYBottom = yBottom
+    PN_Layout lines, n, OV_Dpi(Application.hwnd), mWide, mTall
 
-    Set probe = NewLabel("")
-    probe.WordWrap = False
-    mWidth = IIf(firstOutput > 0, 235, 170)       ' room for the heading above the outputs
-    For i = 1 To mLinks
-        probe.AutoSize = False: probe.Width = 2000
-        probe.Caption = RowText(i, labels(i)): probe.AutoSize = True
-        If probe.Width + 16 > mWidth Then mWidth = probe.Width + 16
-    Next i
-    probe.Visible = False
-    mWidth = CLng(mWidth * dpi / 72) * 72 / dpi
-    If mWidth > 620 Then mWidth = 620
+    ' As tall as fits above or below the cell. The rest of a long list is reached by moving down.
+    area = OV_WorkArea(mX, mYBottom)
+    room = area.Bottom - mYBottom - 1
+    If mYTop - area.Top - 1 > room And mTall + PN_FootHeight() > room Then room = mYTop - area.Top - 1
+    room = room - PN_FootHeight()
+    If room < PN_Px(120) Then room = PN_Px(120)
+    mView = IIf(mTall > room, room, mTall)
 
-    If more > 0 Then moreAt = IIf(firstOutput > 0, firstOutput, mLinks + 1)
-    y = EDGE
-    For i = 1 To mLinks + 1
-        If i = moreAt Then
-            PlaceNote "      ... and " & more & " more", y
-            y = y + ROW_H
-        End If
-        If i > mLinks Then Exit For
-        If i = firstOutput Then              ' set apart: these are not written in the formula
-            PlaceLine y
-            y = y + EDGE
-            PlaceNote " Output: the cell it picked (not in the formula)", y + 2
-            y = y + ROW_H
-        End If
-        AddRow i, RowText(i, labels(i)), y
-        y = y + ROW_H
-    Next i
-    mTotal = mLinks
-    If hasBack Then
-        PlaceLine y
-        y = y + EDGE
-        mTotal = mLinks + 1
-        AddRow mTotal, " B    Back", y
-        y = y + ROW_H
-    End If
-    PlaceNote " Enter: go    Esc: close", y
-    mHeight = y + ROW_H + EDGE
-
+    Set mPic = Me.Controls.Add("Forms.Image.1")
+    mPic.BorderStyle = 0: mPic.PictureSizeMode = 0: mPic.PictureAlignment = 0
+    Me.BorderStyle = 0
+    Me.BackColor = PN_Grey()
     Me.Caption = "FormulaJump picker"
     Me.StartUpPosition = 0
     Me.Left = -9000: Me.Top = 0
-    Me.Width = mWidth + 20: Me.Height = mHeight + 40
+    Me.Width = mWide * 72 / OV_Dpi(Application.hwnd) + 20
+    Me.Height = (mView + PN_FootHeight()) * 72 / OV_Dpi(Application.hwnd) + 40
     Me.Show vbModal
+    PN_Forget
     Ask = mResult
 End Function
 
-Private Function RowText(ByVal i As Long, ByVal s As String) As String
-    RowText = IIf(i <= 9, " " & i & "    ", "      ") & s
-End Function
-
-Private Function NewLabel(ByVal s As String) As MSForms.Label
-    Set NewLabel = Me.Controls.Add("Forms.Label.1")
-    With NewLabel
-        .Font.Name = "Segoe UI": .Font.Size = mFontSize
-        .Caption = s
-        .WordWrap = False
-        .BackStyle = 0
-    End With
-End Function
-
-Private Sub AddRow(ByVal i As Long, ByVal s As String, ByVal y As Single)
-    Dim r As clsRow
-    Set r = New clsRow
-    Set r.Lbl = NewLabel(s)
-    r.Lbl.Move 0.75, y, mWidth - 1.5, ROW_H
-    r.Lbl.BackStyle = 1: r.Lbl.BackColor = vbWhite
-    r.Index = i
-    Set r.Owner = Me
-    mRows.Add r
-End Sub
-
-Private Sub PlaceLine(ByVal y As Single)
-    With NewLabel("")
-        .Move 0, y + 0.75, mWidth, 0.75
-        .BackColor = RGB(210, 210, 210): .BackStyle = 1
-    End With
-End Sub
-
-Private Sub PlaceNote(ByVal s As String, ByVal y As Single)
-    With NewLabel(s)
-        .Move 0.75, y, mWidth - 1.5, ROW_H
-        .Font.Size = 8: .ForeColor = RGB(110, 110, 110)
-    End With
-End Sub
-
 Private Sub UserForm_Activate()
-    Dim r As RECT, area As RECT, scaleX As Double, w As Long, h As Long, X As Long, Y As Long
+    Dim r As RECT, area As RECT, h As Long, X As Long, Y As Long
     Dim p As POINTAPI, wasFront As Boolean, wasDown As Boolean, down As Boolean
 
     ' Turn the dialog into a plain list under the cell.
     mHwnd = FindWindowW(StrPtr("ThunderDFrame"), StrPtr(Me.Caption))
     GetClientRect mHwnd, r
-    scaleX = r.Right / Me.InsideWidth
+    mScale = r.Right / Me.InsideWidth
     SetWindowLongPtr mHwnd, -16, GetWindowLongPtr(mHwnd, -16) And Not &HC80000
     SetWindowLongPtr mHwnd, -20, GetWindowLongPtr(mHwnd, -20) And Not 1
-    w = CLng(mWidth * scaleX): h = CLng(mHeight * scaleX)
+    h = mView + PN_FootHeight()
+    mPic.Move 0, 0, (mWide + 1) / mScale, (h + 1) / mScale
     area = OV_WorkArea(mX, mYBottom)
     X = mX: Y = mYBottom + 1
-    If X + w > area.Right Then X = area.Right - w
+    If X + mWide > area.Right Then X = area.Right - mWide
     If X < area.Left Then X = area.Left
     If Y + h > area.Bottom Then Y = mYTop - h - 1
     If Y < area.Top Then Y = area.Top
 
     SelectRow mStart
-    SetWindowPos mHwnd, 0, X, Y, w, h, &H20           ' above the highlights
+    SetWindowPos mHwnd, 0, X, Y, mWide, h, &H20       ' above the highlights
+    PN_RoundWindow mHwnd, False
 
     wasDown = True
     Do Until mDone
@@ -182,36 +106,52 @@ Private Sub UserForm_Activate()
             mDone = True                              ' switched to another program
         End If
     Loop
-    ReleaseRows
+    Set mPic.Picture = Nothing
     Me.Hide
-End Sub
-
-Private Sub ReleaseRows()
-    Dim r As clsRow
-    For Each r In mRows
-        Set r.Owner = Nothing
-        Set r.Lbl = Nothing
-    Next r
-    Set mRows = New Collection
 End Sub
 
 Private Sub SelectRow(ByVal i As Long)
     If i < 1 Or i > mTotal Or i = mSel Then Exit Sub
-    If mSel > 0 Then mRows(mSel).Lbl.BackColor = vbWhite
     mSel = i
-    mRows(i).Lbl.BackColor = OV_Yellow()
+    mTop = PN_TopFor(i, mTop, mView, mTall)
+    Set mPic.Picture = PN_Picture(mWide, mView, mTop, mSel)
     FJ_Preview IIf(i <= mLinks, i, 0)
     If mHwnd <> 0 Then SetWindowPos mHwnd, 0, 0, 0, 0, 0, 1 Or 2 Or &H10
 End Sub
 
+Private Function RowUnder(ByVal Y As Single) As Long
+    Dim px As Long
+    px = CLng(Y * mScale)
+    If px < mView Then RowUnder = PN_RowAt(px + mTop)
+End Function
+
 ' Windows repeats this message while the mouse is still, so only a real move counts.
-Public Sub RowHover(ByVal i As Long, ByVal X As Single, ByVal Y As Single)
-    If i = mLastRow And X = mLastX And Y = mLastY Then Exit Sub
-    mLastRow = i: mLastX = X: mLastY = Y
-    If Not mDone Then SelectRow i
+Private Sub mPic_MouseMove(ByVal Button As Integer, ByVal Shift As Integer, ByVal X As Single, ByVal Y As Single)
+    Dim i As Long
+    If X = mLastX And Y = mLastY Then Exit Sub
+    mLastX = X: mLastY = Y
+    If mDone Then Exit Sub
+    i = RowUnder(Y)
+    If i > 0 Then SelectRow i
 End Sub
 
-Public Sub RowChosen(ByVal i As Long)
+Private Sub mPic_MouseUp(ByVal Button As Integer, ByVal Shift As Integer, ByVal X As Single, ByVal Y As Single)
+    Dim i As Long, above As Long, below As Long
+    If Button <> 1 Or mDone Then Exit Sub
+    If Y * mScale < mView Then
+        i = RowUnder(Y)
+        If i > 0 Then RowChosen i
+    Else                                              ' the last line: show the next part of a long list
+        PN_Hidden mTop, mView, above, below
+        If below > 0 Then
+            SelectRow mTotal - below + 1
+        ElseIf above > 0 Then
+            SelectRow 1
+        End If
+    End If
+End Sub
+
+Private Sub RowChosen(ByVal i As Long)
     If mDone Then Exit Sub
     mResult = IIf(i <= mLinks, i, -1)
     mDone = True
@@ -224,6 +164,8 @@ Private Sub UserForm_KeyDown(ByVal KeyCode As MSForms.ReturnInteger, ByVal Shift
         Case vbKeyReturn: RowChosen mSel
         Case vbKeyDown, vbKeyTab: SelectRow IIf(mSel >= mTotal, 1, mSel + 1)
         Case vbKeyUp: SelectRow IIf(mSel <= 1, mTotal, mSel - 1)
+        Case vbKeyPageDown: SelectRow IIf(mSel + 10 > mTotal, mTotal, mSel + 10)
+        Case vbKeyPageUp: SelectRow IIf(mSel - 10 < 1, 1, mSel - 10)
         Case vbKeyHome: SelectRow 1
         Case vbKeyEnd: SelectRow mTotal
         Case vbKey1 To vbKey9: If KeyCode - vbKey0 <= mLinks Then RowChosen KeyCode - vbKey0

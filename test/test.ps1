@@ -47,7 +47,7 @@ try {
   Check 'open workbook + its name' (L $a.Range('H36')) "G30   =   $v | [Source Book.xlsx]Rates 2026!B13   =   0.07 | 'Source Book.xlsx'!SrcName  >  [Source Book.xlsx]Rates 2026!C5   =   9"
   Check 'no links' ([string](L $a.Range('H37'))) ''
   Check 'spill range' (L $a.Range('H38')) "J1#  >  J1:J3   (3 cells) | G30   =   $v"
-  Check 'lookup, LOG10' (L $a.Range('H39')) "Loans[#All]  >  Mortgage!E1:G3   (9 cells) | G30   =   $v | VLOOKUP output  >  Mortgage!F2   =   10"
+  Check 'lookup, LOG10' (L $a.Range('H39')) "Loans[#All]  >  Mortgage!E1:G3   (9 cells) | VLOOKUP output  >  Mortgage!F2   =   10 | G30   =   $v"
   "table formula: $($g.Range('G2').Formula2)"
   Check 'this-row table ref' (L $g.Range('G2')) "Loans[@Amt]  >  F2   =   10 | Model!G30   =   $v"
   Check 'go to open workbook' (G $a.Range('H36') 2) '[Source Book.xlsx]Rates 2026!B13'
@@ -88,17 +88,18 @@ try {
   Check 'dynamic name' (First '=SUM(Dyn)') 'Dyn  >  B2:B5'
   Check 'custom function never run' (First '=INDEX(A1:C5,MyFunc(1),1)') 'A1:C5'
   $g.Range('G2').Formula2='=VLOOKUP([@Loan],Loans,2,FALSE)'; Check 'lookup by table row' ((([string](L $g.Range('G3'))) -split ' \| ')[-1] -replace '   .*$','') 'VLOOKUP output  >  F3'
+  $k.Range('H1').Formula2='=A2*2+$A$2+A2'; Check 'same link twice in one place is one line' (FJ 'FJ_Test_Parts' $k.Range('H1')) 'A2 + $A$2 + A2'
   $k.Range('H1').Formula2='=ROUND(A2*Mortgage!$B$13,2)-A2+VLOOKUP(E1,A1:C5,3,0)'
-  Check 'highlighted parts' (FJ 'FJ_Test_Parts' $k.Range('H1')) 'A2 + A2 | Mortgage!$B$13 | E1 | A1:C5 | VLOOKUP(E1,A1:C5,3,0)'
+  Check 'highlighted parts' (FJ 'FJ_Test_Parts' $k.Range('H1')) 'A2 | Mortgage!$B$13 | A2 | E1 | A1:C5 | VLOOKUP(E1,A1:C5,3,0)'
   # several lookups in one formula, and a list too long to show whole
   function Outs($f){ $k.Range('H1').Formula2=$f; (@(([string](L $k.Range('H1'))) -split ' \| ' | Where-Object { $_ -match ' output  >' }) -replace '   .*$','') -join '; ' }
   Check 'lookup inside SUMIF' (Outs '=SUMIF(A2:A5,XLOOKUP(3,B2:B5,A2:A5),C2:C5)') 'XLOOKUP output  >  A4'
-  Check 'lookup inside a lookup' (Outs '=XLOOKUP(VLOOKUP(E1,A1:C5,2,0),B2:B5,C2:C5)') 'XLOOKUP output  >  C3; VLOOKUP output  >  B3'
+  Check 'lookup inside a lookup' (Outs '=XLOOKUP(VLOOKUP(E1,A1:C5,2,0),B2:B5,C2:C5)') 'VLOOKUP output  >  B3; XLOOKUP output  >  C3'
   Check 'range between two lookups' (Outs '=SUM(XLOOKUP("a",A2:A5,C2:C5):XLOOKUP("c",A2:A5,C2:C5))') 'XLOOKUP output  >  C2; XLOOKUP output  >  C4'
   Check 'lookup with two conditions' (Outs '=XLOOKUP(1,(A2:A5="c")*(B2:B5=3),C2:C5)') 'XLOOKUP output  >  C4'
   Check 'whole row from a lookup' (Outs '=SUM(XLOOKUP(E1,A2:A5,B2:C5))') 'XLOOKUP output  >  B3:C3'
   $k.Range('H1').Formula2='='+((1..40 | ForEach-Object { "J$_" }) -join '+')+'+VLOOKUP(E1,A1:C5,3,0)'; $i=@(([string](L $k.Range('H1'))) -split ' \| ')
-  Check 'long list: output stays visible, nothing lost' "$($i.Count) $($i[29] -replace '   .*$','') $($i[28] -replace '   .*$','') $($i[30] -replace '   .*$','') $(@($i | Select-Object -Unique).Count)" '43 VLOOKUP output  >  C3 J29 J30 43'
+  Check 'long list: nothing lost' "$($i.Count) $($i[42] -replace '   .*$','') $($i[39] -replace '   .*$','') $(@($i | Select-Object -Unique).Count)" '43 VLOOKUP output  >  C3 J40 43'
   Check 'same file, OneDrive address' (FJ 'FJ_Test_SamePath' 'https://d.docs.live.net/123/Documents/My%20Apps/a.xlsx' 'C:\Users\x\OneDrive\Documents\My Apps\a.xlsx') $true
   Check 'different files' (FJ 'FJ_Test_SamePath' 'C:\one\a.xlsx' 'C:\two\a.xlsx') $false
   Check 'no message boxes' ((Read-Guard $guard) -join '; ') ''

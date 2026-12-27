@@ -43,7 +43,7 @@ public static class N {
  public static void Screen(IntPtr h,string f,int maxH){ int pid; GetWindowThreadProcessId(h,out pid); R r=Rect(h); int H=Math.Min(maxH,r.B-r.T); IntPtr bar=Child(h,"EXCEL<"); int under=bar==IntPtr.Zero?0:Rect(bar).B-3;
   using(var b=new Bitmap(r.Rt-r.L,H)){ using(var g=Graphics.FromImage(b)){ using(var m=Own(h)) g.DrawImageUnscaled(m,0,0); var w=Tops(pid); w.Reverse();
    foreach(var x in w){ if(x==h||!Txt(x).StartsWith("FormulaJump")) continue; R q=Rect(x);
-    if(Cls(x)=="Static"&&q.T>under){ using(var y=new SolidBrush(Color.FromArgb(64,255,222,64))) g.FillRectangle(y,q.L-r.L,q.T-r.T,q.Rt-q.L,q.B-q.T); using(var p=new Pen(Color.FromArgb(230,126,0),2)) g.DrawRectangle(p,q.L-r.L+1,q.T-r.T+1,q.Rt-q.L-2,q.B-q.T-2); }
+    if(Cls(x)=="Static"&&q.T>under){ using(var y=new SolidBrush(Color.FromArgb(48,230,126,0))) g.FillRectangle(y,q.L-r.L,q.T-r.T,q.Rt-q.L,q.B-q.T); using(var p=new Pen(Color.FromArgb(230,126,0),2)) g.DrawRectangle(p,q.L-r.L+1,q.T-r.T+1,q.Rt-q.L-2,q.B-q.T-2); }
     else if(Cls(x)!="Static") using(var o=Own(x)) g.DrawImageUnscaled(o,q.L-r.L,q.T-r.T); } } b.Save(f);} }
 }
 "@
