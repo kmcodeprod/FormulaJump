@@ -5,6 +5,7 @@ Option Explicit
 Public Const LINE_FUNCTION As Long = 1
 Public Const LINE_LINK As Long = 2
 Public Const LINE_END As Long = 3
+Public Const LINE_PART As Long = 4             ' a typed argument, such as 0 or "East": a row that leads nowhere
 Public Const MARK_FORMULA As Long = 1, MARK_TYPED As Long = 2, MARK_ERROR As Long = 3      ' 0: nothing to say
 
 Public Type TLine
@@ -24,6 +25,12 @@ Public Type TLine
     Pos As Long            ' first and last position in the formula, 0 for a cell a function picked
     Fin As Long
     Places As String       ' every position, when the formula has the same link twice
+    Arg As Long            ' which argument of its function it is, or sits in
+    Link As Long           ' its number among the links, 0 for none
+    After As String        ' what stands after it in the same argument, such as x 2
+    Blue As String         ' where the cells are in Place: "start,length;". Empty: all of it
+    One As Boolean         ' a single cell that is the only link of its argument
+    Whole As Boolean       ' the row shows its whole argument, and what that gives
 End Type
 Private Type PICTDESC
     Size As Long
@@ -76,7 +83,7 @@ Private mRow() As Long, mRows As Long          ' line number of each link
 Private mNameW As Long
 Private mMarkW As Long                         ' room for the marks, 0 when no line has one
 Private mLegend As String                      ' what the marks in this list mean
-Private mSignY() As Long
+Private mSignY() As Long, mAfterY() As Long
 Private mPX() As Long, mPLine() As Long        ' where each part of the sum goes
 Private mSumLines As Long, mResX As Long       ' 0 lines: no sum
 Private mCorners As Long                       ' for the tests: how the last corners were made
@@ -90,13 +97,13 @@ Public Sub PN_Layout(ByRef lines() As TLine, ByVal n As Long, ByVal dpi As Long,
     Dim i As Long, y As Long, dc As LongPtr, fBody As LongPtr, fHead As LongPtr, fSmall As LongPtr, fCell As LongPtr, old As LongPtr
     Dim stack() As Long, depth As Long, need As Long, x As Long, has(0 To 3) As Boolean
     mL = lines: mN = n: mDpi = dpi: mRows = 0: mNameW = 0: mMarkW = 0: mLegend = "": mSumLines = 0
-    ReDim mY(1 To n): ReDim mBottom(1 To n): ReDim mRow(1 To n): ReDim mSignY(1 To n): ReDim stack(0 To n)
+    ReDim mY(1 To n): ReDim mBottom(1 To n): ReDim mRow(1 To n): ReDim mSignY(1 To n): ReDim mAfterY(1 To n): ReDim stack(0 To n)
     dc = CreateCompatibleDC(0)
     fBody = Face(13, 400): fHead = Face(13, 600): fSmall = Face(11, 400): fCell = CellFace()
     old = SelectObject(dc, fBody)
     For i = 1 To n
         mL(i).Place = Replace(mL(i).Place, "  >  ", "  " & ChrW(&H2192) & "  ")     ' > would look like "greater than"
-        If mL(i).Kind = LINE_LINK And Len(mL(i).Name) > 0 Then
+        If (mL(i).Kind = LINE_LINK Or mL(i).Kind = LINE_PART) And Len(mL(i).Name) > 0 Then
             x = Wide(dc, mL(i).Name)
             If x > mNameW Then mNameW = x
         End If
@@ -124,8 +131,8 @@ Public Sub PN_Layout(ByRef lines() As TLine, ByVal n As Long, ByVal dpi As Long,
                 If Len(mL(i).Total) > 0 Then need = need + PN_Px(16) + Wide(dc, mL(i).Total)
                 SelectObject dc, fSmall: need = need + PN_Px(8) + Wide(dc, mL(i).Place)
                 SelectObject dc, fBody
-            Case LINE_LINK
-                mRows = mRows + 1: mRow(mRows) = i
+            Case LINE_LINK, LINE_PART
+                If mL(i).Kind = LINE_LINK Then mRows = mRows + 1: mRow(mRows) = i
                 mY(i) = y
                 y = y + PN_Px(ROW_HIGH)
                 If IsCell(i) Then SelectObject dc, fHead
@@ -134,12 +141,21 @@ Public Sub PN_Layout(ByRef lines() As TLine, ByVal n As Long, ByVal dpi As Long,
                 need = need + Wide(dc, mL(i).Place)
                 SelectObject dc, fBody
                 If Len(mL(i).Name) > 0 Then need = need + mNameW + PN_Px(12)
+                If Len(mL(i).After) > 0 Then mAfterY(i) = y + PN_Px(2): y = y + PN_Px(SIGN_HIGH + 3)
             Case LINE_END
                 y = y + PN_Px(4)
                 If depth > 0 Then mBottom(stack(depth)) = y: depth = depth - 1
                 y = y + PN_Px(3)
+                If Len(mL(i).After) > 0 Then mAfterY(i) = y: y = y + PN_Px(SIGN_HIGH + 2)
         End Select
         If need > 0 Then need = need + x + PN_Px(INSIDE) + BoxInset(mL(i).Level)
+        If need > w Then w = need
+    Next i
+    SelectObject dc, fHead                                  ' the signs, with what is typed next to them
+    For i = 1 To n
+        need = Wide(dc, mL(i).Sign)
+        If Wide(dc, mL(i).After) > need Then need = Wide(dc, mL(i).After)
+        If need > 0 Then need = need + PN_Px(14 + 2 * (PAD + INSIDE))
         If need > w Then w = need
     Next i
     SelectObject dc, fSmall                                 ' the last line, with room for how many links are out of view
@@ -204,15 +220,20 @@ Private Function SumHeight() As Long
 End Function
 
 Private Sub DrawSum(ByVal dc As LongPtr, ByVal w As Long, ByVal y As Long, ByVal owner As Long)
-    Dim i As Long, x As Long, t As Long, wide1 As Long
+    Dim i As Long, x As Long, t As Long, wide1 As Long, pass As Long
     Box dc, PN_Px(PAD), y + PN_Px(4), w - PN_Px(PAD), y + SumHeight(), 6, vbWhite, RGB(208, 212, 217)
-    For i = 1 To SM_Count()
-        x = PN_Px(PAD + INSIDE) + mPX(i)
-        t = y + PN_Px(8) + (mPLine(i) - 1) * PN_Px(ROW_HIGH)
-        wide1 = Wide(dc, SM_Piece(i).Text)
-        If owner <> 0 And SM_Piece(i).Owner = owner Then Box dc, x - PN_Px(3), t + PN_Px(1), x + wide1 + PN_Px(3), t + PN_Px(ROW_HIGH - 1), 4, OV_Fill(), OV_Fill()
-        Say dc, SM_Piece(i).Text, x, t, x + wide1 + 2, Dark(), False
-    Next i
+    For pass = 1 To 2                                       ' the highlight first, so it can't cover a bracket next to it
+        For i = 1 To SM_Count()
+            x = PN_Px(PAD + INSIDE) + mPX(i)
+            t = y + PN_Px(8) + (mPLine(i) - 1) * PN_Px(ROW_HIGH)
+            wide1 = Wide(dc, SM_Piece(i).Text)
+            If pass = 2 Then
+                Say dc, SM_Piece(i).Text, x, t, x + wide1 + 2, Dark(), False
+            ElseIf owner <> 0 And SM_Piece(i).Owner = owner Then
+                Box dc, x - PN_Px(3), t + PN_Px(1), x + wide1 + PN_Px(3), t + PN_Px(ROW_HIGH - 1), 4, OV_Fill(), OV_Fill()
+            End If
+        Next i
+    Next pass
     Say dc, SM_Result(), PN_Px(PAD + INSIDE) + mResX, y + PN_Px(8) + (mSumLines - 1) * PN_Px(ROW_HIGH), w, Dark(), False
 End Sub
 
@@ -229,7 +250,7 @@ Public Function PN_FootHeight() As Long
 End Function
 
 Public Sub PN_Forget()
-    Erase mL, mY, mBottom, mRow, mSignY, mPX, mPLine
+    Erase mL, mY, mBottom, mRow, mSignY, mAfterY, mPX, mPLine
     mN = 0: mRows = 0: mSumLines = 0
 End Sub
 
@@ -311,7 +332,7 @@ Public Function PN_Picture(ByVal w As Long, ByVal view As Long, ByVal top As Lon
                 Say dc, mL(i).Place, x, y + PN_Px(1), rt - PN_Px(INSIDE) - vw, IIf(mL(i).Used, Soft(), Faint()), False
             Else
                 If sel > 0 Then If mRow(sel) = i Then Box dc, l + PN_Px(3), y, rt - PN_Px(3), y + PN_Px(ROW_HIGH), 4, OV_Fill(), OV_Fill()
-                ink = IIf(mL(i).Used, IIf(mL(i).Mark = MARK_ERROR, Red(), Dark()), Faint())
+                ink = IIf(mL(i).Used, IIf(mL(i).Mark = MARK_ERROR Or mL(i).IsBad, Red(), Dark()), Faint())
                 SelectObject dc, IIf(IsCell(i) And mL(i).Used, fHead, fBody)      ' values are bold
                 vw = Wide(dc, mL(i).Shown)
                 Say dc, mL(i).Shown, rt - PN_Px(INSIDE) - vw, y, rt - PN_Px(INSIDE), ink, True
@@ -328,11 +349,8 @@ Public Function PN_Picture(ByVal w As Long, ByVal view As Long, ByVal top As Lon
                     Say dc, mL(i).Name, x, y, x + mNameW + 1, IIf(mL(i).IsOutput, RGB(168, 80, 8), IIf(mL(i).Used, Soft(), Faint())), False
                     x = x + mNameW + PN_Px(12)
                 End If
-                If IsCell(i) Then
-                    SelectObject dc, fCell
-                    If mL(i).Used Then ink = Blue()
-                End If
-                Say dc, mL(i).Place, x, y, rt - PN_Px(INSIDE) - vw - PN_Px(12), ink, False
+                If IsCell(i) Then SelectObject dc, fCell
+                SayPlace dc, i, x, y, rt - PN_Px(INSIDE) - vw - PN_Px(12)
             End If
         End If
     Next i
@@ -346,6 +364,14 @@ Public Function PN_Picture(ByVal w As Long, ByVal view As Long, ByVal top As Lon
             y = mSignY(i) - top
             Box dc, (w - l) \ 2, y, (w - l) \ 2 + l, y + PN_Px(SIGN_HIGH), 9, vbWhite, RGB(190, 194, 200)
             Say dc, mL(i).Sign, (w - vw) \ 2, y - PN_Px(2), w, IIf(mL(i).Used, Dark(), Faint()), False
+        End If
+        If Len(mL(i).After) > 0 And mAfterY(i) - top > -PN_Px(SIGN_HIGH) And mAfterY(i) - top < view Then
+            vw = Wide(dc, mL(i).After)
+            l = vw + PN_Px(14)
+            If l < PN_Px(30) Then l = PN_Px(30)
+            y = mAfterY(i) - top
+            Box dc, (w - l) \ 2, y, (w - l) \ 2 + l, y + PN_Px(SIGN_HIGH), 9, vbWhite, RGB(190, 194, 200)
+            Say dc, mL(i).After, (w - vw) \ 2, y - PN_Px(2), w, IIf(mL(i).Used, Dark(), Faint()), False
         End If
     Next i
 
@@ -432,6 +458,26 @@ End Function
 Private Function IsCell(ByVal i As Long) As Boolean     ' every link but the line that goes back
     IsCell = Not (i = mN And mL(i).Place = "Back")
 End Function
+' The cell of a row in blue, and what is typed around it in black.
+Private Sub SayPlace(ByVal dc As LongPtr, ByVal i As Long, ByVal x As Long, ByVal y As Long, ByVal xEnd As Long)
+    Dim part As Variant, q() As String, at As Long, s As Long, n As Long, plain As Long, cellInk As Long
+    plain = IIf(mL(i).Used, Dark(), Faint())
+    cellInk = plain
+    If mL(i).Used And mL(i).Kind = LINE_LINK And IsCell(i) Then cellInk = Blue()
+    If Len(mL(i).Blue) = 0 Then Say dc, mL(i).Place, x, y, xEnd, cellInk, False: Exit Sub
+    at = 1
+    For Each part In Split(mL(i).Blue, ";")
+        If Len(part) > 0 Then
+            q = Split(part, ",")
+            s = CLng(q(0)): n = CLng(q(1))
+            If s > at Then Say dc, Mid$(mL(i).Place, at, s - at), x, y, xEnd, plain, False: x = x + Wide(dc, Mid$(mL(i).Place, at, s - at))
+            Say dc, Mid$(mL(i).Place, s, n), x, y, xEnd, cellInk, False: x = x + Wide(dc, Mid$(mL(i).Place, s, n))
+            at = s + n
+        End If
+    Next part
+    If at <= Len(mL(i).Place) Then Say dc, Mid$(mL(i).Place, at), x, y, xEnd, plain, False
+End Sub
+
 Private Function CellFace() As LongPtr
     CellFace = CreateFontW(-PN_Px(13), 0, 0, 0, 400, 0, 0, 0, 1, 0, 0, 5, 0, StrPtr("Consolas"))
 End Function

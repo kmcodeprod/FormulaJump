@@ -13,22 +13,22 @@ try {
   function S($f){ $h.NumberFormat='General'; $h.Formula2=$f; $h.NumberFormat='General'; ([string](FJ 'FJ_Test_Sum' $h)).Trim() }
   # signs, results and the sum
   Check 'three boxes' (S '=SUMIFS(D!C2:C5,D!B2:B5,A6,D!A2:A5,A1)-SUMIFS(D!D2:D5,D!B2:B5,A6,D!A2:A5,A1)*VLOOKUP(A6,D!B2:D5,3,FALSE)') 'SUMIFS $500 [-] SUMIFS 10 [x] VLOOKUP 4 || $500 - 10 x 4 = 460'
-  Check 'brackets' (S '=(SUM(D!C2:C5)-SUM(D!D2:D5))*A2/2') 'SUM $1,000 [-] SUM 15 [x] || ($1,000 - 15) x 25 : 2 = 12,312.5'
-  Check 'typed numbers between two boxes' (S '=SUM(D!D2:D5)*2+MAX(D!D2:D5)-2.04') 'SUM 15 [x 2 +] MAX 6 || 15 x 2 + 6 - 2.04 = 33.96'
-  Check 'bracket that ends between two boxes' (S '=(SUM(D!D2:D5)-A2)*2+MAX(D!D2:D5)') 'SUM 15 [-] [x 2 +] MAX 6 || (15 - 25) x 2 + 6 = -14'
-  Check 'function without links between two boxes' (S '=SUM(D!D2:D5)+ROUND(2.4,0)-MAX(D!D2:D5)') 'SUM 15 [+ ... -] MAX 6 || 15 + 2 - 6 = 11'
-  Check 'negative numbers' (S '=-SUM(D!D2:D5)-A4*-A2') 'SUM 15 [-] || -15 - (-10) x -25 = -265'
+  Check 'brackets' (S '=(SUM(D!C2:C5)-SUM(D!D2:D5))*A2/2') '[(] SUM $1,000 [-] SUM 15 [) x] [: 2] || ($1,000 - 15) x 25 : 2 = 12,312.5'
+  Check 'typed numbers between two boxes' (S '=SUM(D!D2:D5)*2+MAX(D!D2:D5)-2.04') 'SUM 15 [x 2 +] MAX 6 [- 2.04] || 15 x 2 + 6 - 2.04 = 33.96'
+  Check 'bracket that ends between two boxes' (S '=(SUM(D!D2:D5)-A2)*2+MAX(D!D2:D5)') '[(] SUM 15 [-] [x 2 +] MAX 6 || (15 - 25) x 2 + 6 = -14'
+  Check 'function without links between two boxes' (S '=SUM(D!D2:D5)+ROUND(2.4,0)-MAX(D!D2:D5)') 'SUM 15 [+ ROUND(2.4,0) -] MAX 6 || 15 + 2 - 6 = 11'
+  Check 'negative numbers' (S '=-SUM(D!D2:D5)-A4*-A2') '[-] SUM 15 [-] [x -] || -15 - (-10) x -25 = -265'
   Check 'power and percent' (S '=SUM(D!D2:D5)^2*10%+A2') 'SUM 15 [^ 2 x 10% +] || 15^2 x 10% + 25 = 47.5'
-  Check 'only cells: no signs, but a sum' (S '=A2*A5') '|| 25 x 5.25% = 1.31'
-  Check 'same cell twice' (S '=A2*A2+A4') '|| 25 x 25 + (-10) = 615'
+  Check 'only cells: a sign between them, and a sum' (S '=A2*A5') '[x] || 25 x 5.25% = 1.31'
+  Check 'same cell twice' (S '=A2*A2+A4') '[x A2 +] || 25 x 25 + (-10) = 615'
   Check 'line breaks and spaces' (S "=SUM(D!D2:D5)`n  -  MAX(D!D2:D5)") 'SUM 15 [-] MAX 6 || 15 - 6 = 9'
-  Check 'named cell and named number' (S '=A2*TaxCell*Fee') '|| 25 x 5.25% x 0.5 = 0.6563'
+  Check 'named cell and named number' (S '=A2*TaxCell*Fee') '[x] [x Fee] || 25 x 5.25% x 0.5 = 0.6563'
   Check 'one function: what the cell shows, no sum' (S '=SUM(D!C2:C5)') 'SUM 1000 ||'
   # inside other functions
-  Check 'signs inside a box, none between arguments' (S '=ROUND(SUM(D!C2:C5)/MAX(D!D2:D5),SUM(D!D2:D3)-5)') "ROUND $($h.Text) SUM `$1,000 [:] MAX 6 SUM 6 ||"
+  Check 'signs inside a box, none between arguments' (S '=ROUND(SUM(D!C2:C5)/MAX(D!D2:D5),SUM(D!D2:D3)-5)') "ROUND $($h.Text) SUM `$1,000 [:] MAX 6 SUM 6 [- 5] ||"
   Check 'branch that was not used has no result' (S '=IF(A2>30,SUM(D!C2:C5),MAX(D!D2:D5))') 'IF 6 SUM ? MAX 6 ||'
   Check 'function that gives a list' (S '=SUM(UNIQUE(D!D2:D5))+A2') 'SUM 15 UNIQUE ? [+] || 15 + 25 = 40'
-  Check 'LET' (S '=LET(x,A2,SUM(D!D2:D5)*SUM(x,1))') 'LET 390 SUM 15 ||'
+  Check 'LET' (S '=LET(x,A2,SUM(D!D2:D5)*SUM(x,1))') 'LET 390 SUM 15 [x SUM(x,1)] ||'
   # how numbers look
   Check 'hidden decimals are shown' (S '=AVERAGE(D!C2:C5)/3+AVERAGE(D!C2:C4,D!C5,D!C5)') 'AVERAGE $250 [: 3 +] AVERAGE $280 || $250 : 3 + $280 = 363.33'
   Check 'thousands format is not used' (S '=MAX(D!F2:F2)-A2') 'MAX 1,234,567 [-] || 1,234,567 - 25 = 1,234,542'
@@ -47,6 +47,10 @@ try {
   Check 'error only because it is worked out by itself: nothing' ((S '=ABS(SUM(INDIRECT("D!D"&(A2-23)))+A2)') -replace 'SUM \S+','SUM ~') 'ABS 29 SUM ~ INDIRECT 4 [+] ||'
   # never a wrong or unsafe answer
   Check 'custom function is not run' (S '=SUM(D!D2:D5)+MyFunc(A2)') 'SUM 15 [+] MYFUNC ? ||'
+  $h.Formula2='=MAX(A2,MyFunc(3),A2+MyFunc(4))'; $runs=$xl.Run("'$($b.Name)'!HowOften")
+  Check 'nor in a typed argument, or next to a cell' ([string](FJ 'FJ_Test_Lines' $h)) 'MAX { number1: A2 = 25 | number2: MyFunc(3) =  | number3: A2 = 25 }'
+  Check 'and what is typed is still shown' (([string](FJ 'FJ_Test_Sum' $h)).Trim()) 'MAX 33 [+ MyFunc(4)] ||'
+  Check 'and really was not' $xl.Run("'$($b.Name)'!HowOften") $runs
   $runs=$xl.Run("'$($b.Name)'!HowOften"); [void](FJ 'FJ_Test_Sum' $h); Check 'and really was not' $xl.Run("'$($b.Name)'!HowOften") $runs
   $a.Range('G5').Formula2='77'; $a.Range('G9').Formula2='3'; $a.Range('H9').Formula2='=ROUND(SUM(LeftOne),0)+A2'; [void]$a.Range('H5').Select()
   Check 'name that means another cell in each place' (([string](FJ 'FJ_Test_Sum' $a.Range('H9'))).Trim()) 'ROUND ? SUM ? [+] ||'
@@ -58,6 +62,8 @@ try {
   Check 'table row' (([string](FJ 'FJ_Test_Sum' $d.Range('I3'))).Trim()) '[x 2 +] SUM 11 || 6 x 2 + 11 = 23'
   [void](S '=SUM(D!D2:D5)+A2'); $xl.Calculation=-4135; $d.Range('D2').Formula2='40'
   Check 'not calculated yet: no results' (([string](FJ 'FJ_Test_Sum' $h)).Trim()) 'SUM ? [+] ||'
+  $h.Formula2='=MAX(A2*2,1+2,7)'; $a.Range('A2').Formula2='26'
+  Check 'nor for what is typed, but a typed number is still shown' ([string](FJ 'FJ_Test_Lines' $h)) 'MAX { number1: A2 = 26 | number2: 1 + 2 =  | number3: 7 = 7 }'
   $xl.Calculation=-4105
   Check 'no message boxes' ((Read-Guard $guard) -join '; ') ''
 } catch { $script:fail++; "ERROR: $($_.Exception.Message) at line $($_.InvocationInfo.ScriptLineNumber)"; Read-Guard $guard } finally { Close-TestExcel }

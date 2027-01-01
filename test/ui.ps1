@@ -29,7 +29,7 @@ try {
   $ok=$false; foreach($x in $m){ $q=[N]::Rect($x); if([Math]::Abs($q.L-$want[0]) -le 3 -and [Math]::Abs($q.T-$want[1]) -le 3 -and [Math]::Abs($q.Rt-$want[2]) -le 4 -and [Math]::Abs($q.B-$want[3]) -le 4){ $ok=$true } }
   Check 'highlight sits on C4' $ok $true
   Key 27; Finish-Snap; Check 'Windows rounds the corners' (FJ 'PN_Test_Corners') 1; Dbl 'C6'; Check 'list opens a second time' (Wait { (Picker).Count -eq 1 }) $true
-  [N]::Move([N]::Child((Picker)[0],'F3 Server'),$r.L+60,[int]($r.T+66*[N]::GetDpiForWindow($top)/96)); Start-Sleep -Milliseconds 400
+  [N]::Move([N]::Child((Picker)[0],'F3 Server'),$r.L+60,[int]($r.T+89*[N]::GetDpiForWindow($top)/96)); Start-Sleep -Milliseconds 400   # line 2 is under the sign between the two cells
   Check 'mouse over line 2: only the formula view' (Marks).Count 1
   Snap "$files\ui2.png"
   Key 13; Finish-Snap

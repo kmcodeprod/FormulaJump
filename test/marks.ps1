@@ -20,7 +20,7 @@ try {
   Check 'same cell on several sheets has none' (Marks 6) 'M:Rates!A1 none | A1 typed'
   Check 'PivotTable value is not typed, table value is' (Marks 7) 'T!G4 none | T!C4 typed'
   Check 'SUMIFS: ranges none, conditions marked' (Marks 8) 'Costs[Amount]  >  T!C4:C6 none | Costs[Type]  >  T!A4:A6 none | B2 typed | Costs[Year]  >  T!B4:B6 none | B1 typed | T!C6 typed'
-  Check 'SUMIFS keeps its argument names' (([string](FJ 'FJ_Test_Lines' $a.Range('H8'))) -replace ' = [^|}]*','') 'ROUNDDOWN { SUMIFS (gives ROUNDDOWN its number) { sum_range: Costs[Amount]  >  T!C4:C6| criteria_range1: Costs[Type]  >  T!A4:A6| criteria1: B2| criteria_range2: Costs[Year]  >  T!B4:B6| criteria2: B1| Rows added: T!C6} }'
+  Check 'SUMIFS keeps its argument names' (([string](FJ 'FJ_Test_Lines' $a.Range('H8'))) -replace ' = [^|}]*','') 'ROUNDDOWN { SUMIFS (gives ROUNDDOWN its number) { sum_range: Costs[Amount]  >  T!C4:C6| criteria_range1: Costs[Type]  >  T!A4:A6| criteria1: B2| criteria_range2: Costs[Year]  >  T!B4:B6| criteria2: B1| Rows added: T!C6} | num_digits: 0}'
   Check 'output cell of an INDEX' (Marks 9) 'A1:A5 none | A2 formula | A1 typed'
   foreach($n in 1,8,4){ [void]$xl.Run("'$($b.Name)'!Pic","H$n","$files\mark$n.bmp") }
   # the shortcut

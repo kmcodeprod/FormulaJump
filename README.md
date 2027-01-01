@@ -23,10 +23,11 @@ Double-click a cell with a formula, or select it and press **Ctrl+Shift+J**:
 - **One link:** you go straight there.
 - **Several links:** a list shows each one with its current value. Move through it with the mouse or arrow keys, then click, press Enter or press its number.
 - **What each link is for:** every function has its own box, and each link shows its argument name, such as `lookup_value` or `sum_range`. A function inside another one sits in a box inside a box, so you can see where each one ends.
+- **Every part of the formula:** an argument that is typed into the formula, such as `0` or `"East"`, has its own row with what it gives, so nothing is left out. A cell with something typed next to it, such as `B4 + 1`, is shown whole with its result. Only rows with a cell can be chosen.
 - **See what you're picking:** the matching part of the formula lights up in orange in Excel's formula bar, and so does the cell if it's on the same sheet.
 - **What each cell holds:** a symbol shows whether the cell has a formula (ƒx), a typed value (#) or an error (!), so you can see which link causes an error and where the trail ends. Ranges and closed workbooks have no symbol.
 - **The result of each function:** the top right of each box shows what the function gives.
-- **How the parts add up:** the sign between two boxes shows whether they are added, subtracted, multiplied or divided, and a line under the list shows the whole sum, such as `$3,200 - 10 x $180 = $1,400`. The part for the box you are on lights up.
+- **How the parts add up:** the sign between two parts shows whether they are added, subtracted, multiplied or divided, with any number typed next to it, such as `× 2`. A line under the list shows the whole sum, such as `$3,200 - 10 x $180 = $1,400`. The part for the box you are on lights up.
 - **Output:** for VLOOKUP, HLOOKUP, LOOKUP, XLOOKUP, INDEX, OFFSET and INDIRECT, an **Output** line gives the cell the function picked. That cell isn't written in the formula.
 - **Rows added:** for SUMIF, SUMIFS, COUNTIF, COUNTIFS, AVERAGEIF, AVERAGEIFS, MAXIFS and MINIFS, a line gives the cells that matched, and going to it selects just those cells.
 - **Which branch was used:** for IF, IFS, CHOOSE, SWITCH, IFERROR and IFNA, the parts that weren't used are grey.
@@ -102,6 +103,7 @@ FormulaJump does nothing until you double-click a cell or press its shortcut. It
 - In a formula with many slow functions, only the output cells and matching rows found in the first quarter of a second are listed.
 - **Rows added** lists up to 50 separate groups of cells, and says so when there are more. It isn't shown for closed workbooks, for names made by LET, or when a condition is a list such as `{"a","b"}`.
 - A function's result isn't shown when it gives a list, uses a custom function, a closed workbook or a name made by LET, or takes too long to work out.
+- What a typed part gives isn't shown when it is a list, uses a custom function or a name made by LET, or when the workbook still has to be recalculated.
 - The sum under the list is shown for formulas that calculate with numbers, up to three lines long. If the parts don't give the same answer as the cell, or the workbook still has to be recalculated, no results are shown.
 - The branch an IF used isn't marked when its test is very large, or uses a custom function or a name made by LET.
 - The Return button goes away when you select another cell, and doesn't follow the cell when you scroll. **Ctrl+Shift+Backspace** still works.

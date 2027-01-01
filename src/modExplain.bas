@@ -134,6 +134,25 @@ Public Function EX_ArgText(ByVal k As Long, ByVal j As Long) As String
     EX_ArgText = Trim$(Mid$(mText, EX_F(k).ArgAt(j), EX_F(k).ArgAt(j + 1) - 1 - EX_F(k).ArgAt(j)))
 End Function
 
+' Where an argument starts and ends, without the spaces around it. Function 0: the whole formula.
+' last comes before first when nothing is there.
+Public Sub EX_ArgSpan(ByVal k As Long, ByVal j As Long, ByRef first As Long, ByRef last As Long)
+    first = 2: last = Len(mText)
+    If k > 0 Then
+        first = 1: last = 0
+        If j < 1 Or j > EX_F(k).Args Then Exit Sub
+        first = EX_F(k).ArgAt(j): last = EX_F(k).ArgAt(j + 1) - 2
+    End If
+    Do While first <= last
+        If InStr(" " & vbCr & vbLf, Mid$(mText, first, 1)) = 0 Then Exit Do
+        first = first + 1
+    Loop
+    Do While last >= first
+        If InStr(" " & vbCr & vbLf, Mid$(mText, last, 1)) = 0 Then Exit Do
+        last = last - 1
+    Loop
+End Sub
+
 ' The function and argument that a position in the formula belongs to. Function 0: outside every function.
 Public Sub EX_Where(ByVal pos As Long, ByRef k As Long, ByRef j As Long)
     For k = mN To 1 Step -1

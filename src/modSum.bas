@@ -6,7 +6,7 @@ Option Explicit
 
 Private Const SUM_SECONDS As Single = 0.15
 Private Const MAX_PIECES As Long = 40          ' a longer sum is not shown
-Private Const LONGEST_SIGN As Long = 14
+Private Const LONGEST_SIGN As Long = 30         ' what is typed between two parts is cut when it is longer
 
 Public Type TPiece
     Text As String
@@ -21,16 +21,32 @@ Private mResult As String
 Private mText As String
 Private mEnd As Double
 Private mTried() As Boolean, mGot() As Boolean, mVal() As Variant, mShow() As String     ' for each function
+Private mKnown As Object           ' what a typed piece of the formula gives, so the same text is worked out only once
 
 ' Fills in the signs and results of the lines, and the sum. Call it before EX_Forget.
 Public Sub SM_Read(ByVal f As String, ByVal cell As Range, ByRef lines() As TLine, ByVal n As Long)
-    Dim i As Long, k As Long, state As Long
+    Dim i As Long, trust As Boolean
     SM_Forget
     If n = 0 Then Exit Sub
     mText = f
     mEnd = Timer + SUM_SECONDS
-    On Error GoTo GiveUp
+    FindOwners lines, n
+    trust = ReadResults(cell, lines, n)
+    For i = 1 To n                                                    ' what is left of the time goes to the rows
+        If lines(i).Kind = LINE_PART Then
+            If trust And lines(i).Used And Len(lines(i).Shown) = 0 Then TypedValue lines(i), cell
+        ElseIf lines(i).One Then
+            WholeArgument lines(i), cell, trust
+        End If
+    Next i
     FindSigns lines, n
+    Tidy
+End Sub
+
+' The result of each function and the sum. False when the results can't be trusted, and none is shown.
+Private Function ReadResults(ByVal cell As Range, ByRef lines() As TLine, ByVal n As Long) As Boolean
+    Dim i As Long, k As Long, state As Long
+    On Error GoTo GiveUp
     If Application.CalculationState <> xlDone Then GoTo GiveUp       ' the cell may still hold an old answer
     ReDim mTried(0 To EX_Count()): ReDim mGot(0 To EX_Count()): ReDim mVal(0 To EX_Count()): ReDim mShow(0 To EX_Count())
     If IsOneFunction() Then
@@ -57,19 +73,126 @@ Public Sub SM_Read(ByVal f As String, ByVal cell As Range, ByRef lines() As TLin
             End If
         End If
     Next i
-    Tidy
-    Exit Sub
+    ReadResults = True
+    Exit Function
 GiveUp:
     For i = 1 To n
         lines(i).Total = "": lines(i).IsBad = False
     Next i
     mN = 0: mResult = ""
-    Tidy
+End Function
+
+' The box at the top that each line sits in. A cell outside every box stands for itself.
+Private Sub FindOwners(ByRef lines() As TLine, ByVal n As Long)
+    Dim i As Long, depth As Long, top As Long
+    For i = 1 To n
+        Select Case lines(i).Kind
+            Case LINE_FUNCTION
+                depth = depth + 1
+                If depth = 1 Then top = lines(i).Func
+                lines(i).Owner = top
+            Case LINE_LINK, LINE_PART
+                If depth = 0 Then lines(i).Owner = -i Else lines(i).Owner = top
+            Case LINE_END
+                depth = depth - 1
+        End Select
+    Next i
 End Sub
+
+' ---------- what one argument gives ----------
+
+' A typed argument that is not just a number or a text, such as TODAY() or 1+2.
+Private Sub TypedValue(ByRef ln As TLine, ByVal cell As Range)
+    Dim t As String, v As Variant
+    On Error GoTo Unknown
+    If TimeUp() Then Exit Sub
+    t = Mid$(mText, ln.Pos, ln.Fin - ln.Pos + 1)
+    If Left$(t, 1) = "{" Then Exit Sub                                ' a list of values
+    If Not ValueOf(ln.Func, t, cell, v) Then Exit Sub
+    If IsError(v) Then If Not Caught(ln.Func, cell) Then Exit Sub
+    ln.Shown = Display(v, Nothing, t)
+    ln.IsBad = IsError(v)
+Unknown:
+End Sub
+
+' An argument with one cell and something typed, such as $B$4+1: the row shows all of it and what it gives.
+' When that can't be worked out, the row stays as it is and the typed part goes next to the signs.
+Private Sub WholeArgument(ByRef ln As TLine, ByVal cell As Range, ByVal trust As Boolean)
+    Dim a As Long, b As Long, t As String, v As Variant, shown As String, place As String, blue As String
+    On Error GoTo Unknown
+    EX_ArgSpan ln.Func, ln.Arg, a, b
+    If b - a <= ln.Fin - ln.Pos Then Exit Sub                         ' the cell is all there is
+    If ln.Used Then
+        If Not trust Or TimeUp() Then Exit Sub
+        t = Mid$(mText, a, b - a + 1)
+        If Not ValueOf(ln.Func, t, cell, v) Then Exit Sub
+        If IsError(v) Then If Not Caught(ln.Func, cell) Then Exit Sub
+        shown = Display(v, SampleFor(FJ_LinkCell(ln.Link), t), t)
+    ElseIf ln.Shown = "not used" Then
+        shown = ln.Shown
+    Else
+        Exit Sub
+    End If
+    place = SM_Show(mText, a, b + 1, False, FJ_LinkPos(ln.Link), ln.Place, blue)
+    If Len(place) > 60 Then Exit Sub
+    ln.Place = place: ln.Blue = blue: ln.Shown = shown
+    ln.IsBad = ln.Used And IsError(v)
+    ln.Pos = a: ln.Fin = b
+    ln.Whole = True
+Unknown:
+End Sub
+
+' What a piece of the formula gives, when that is one value that can be worked out safely.
+Private Function ValueOf(ByVal k As Long, ByVal t As String, ByVal cell As Range, ByRef v As Variant) As Boolean
+    Dim ok As Boolean
+    If Not EX_CanWorkOut(k, t, cell) Then Exit Function
+    If InStr(t, "@") > 0 Then Exit Function
+    If FJ_HasRelativeName(t, cell.Worksheet) Then Exit Function
+    If mKnown Is Nothing Then Set mKnown = CreateObject("Scripting.Dictionary")
+    If mKnown.Exists(t) Then v = mKnown(t): ValueOf = True: Exit Function
+    TakeValue cell.Worksheet.Evaluate(t), v, ok
+    If Not ok Then Exit Function
+    If IsEmpty(v) Then v = 0#
+    If IsError(v) Then If Len(ErrorText(v)) = 0 Then Exit Function
+    mKnown.Add t, v
+    ValueOf = True
+End Function
+
+' An error is worth showing when the cell has one too, or when a function around it catches it.
+Private Function Caught(ByVal k As Long, ByVal cell As Range) As Boolean
+    Caught = IsError(cell.Value2)
+    Do While k > 0 And Not Caught
+        Caught = InStr("|IFERROR|IFNA|ISERROR|ISERR|ISNA|AGGREGATE|COUNT|", "|" & EX_F(k).Name & "|") > 0
+        k = EX_F(k).Parent
+    Loop
+End Function
+
+' A date times or divided by something is no longer a date, so its format is not used then.
+Private Function SampleFor(ByVal linked As Range, ByVal t As String) As Range
+    If linked Is Nothing Then Exit Function
+    If VarType(linked.Value) = vbDate Then If t Like "*[*/^]*" Then Exit Function
+    Set SampleFor = linked
+End Function
+
+Private Function Display(ByVal v As Variant, ByVal sample As Range, ByVal t As String) As String
+    Dim p As Long
+    Display = Pretty(v, sample)
+    If VarType(v) = vbString Then
+        If Len(Display) = 0 Then Display = """" & v & """"            ' an empty text, or only spaces
+    ElseIf IsNumber(v) And sample Is Nothing Then
+        p = InStr(t, "(")                                             ' one function that gives a date
+        If p > 1 Then
+            If SkipAny(t, p) = Len(t) + 1 And InStr("|DATE|EOMONTH|EDATE|TODAY|WORKDAY|DATEVALUE|", "|" & UCase$(BareName(Left$(t, p - 1))) & "|") > 0 Then
+                If v >= 1 And v < 2958466 Then Display = Format$(v, "Short Date")
+            End If
+        End If
+    End If
+End Function
 
 ' The answers are not needed once the lines have them.
 Private Sub Tidy()
     Erase mTried, mGot, mVal, mShow
+    Set mKnown = Nothing
     mText = vbNullString
 End Sub
 
@@ -93,86 +216,212 @@ End Function
 
 ' ---------- the signs between the boxes ----------
 
+' Every link and box is a part of its argument. What the formula has between two parts of one argument, before the
+' first and after the last, is shown between the lines: a sign, with any typed number or text.
 Private Sub FindSigns(ByRef lines() As TLine, ByVal n As Long)
-    Dim i As Long, depth As Long, ends() As Long, wasBox() As Boolean, inside() As Long
-    ReDim ends(0 To n): ReDim wasBox(0 To n): ReDim inside(0 To n)
+    Dim i As Long, depth As Long, k As Long
+    Dim last() As Long             ' for each level: the line of the last part, 0 for none yet in this argument
+    Dim fin() As Long, arg() As Long, inside() As Long
+    ReDim last(0 To n): ReDim fin(0 To n): ReDim arg(0 To n): ReDim inside(0 To n)
+    On Error GoTo GiveUp
     For i = 1 To n
-        With lines(i)
-            Select Case .Kind
-                Case LINE_FUNCTION
-                    If ends(depth) > 0 Then .Sign = SignText(ends(depth) + 1, EX_F(.Func).Start)
-                    depth = depth + 1
-                    inside(depth) = .Func: ends(depth) = 0: wasBox(depth) = False
-                    .Owner = inside(1)
-                Case LINE_LINK
-                    If depth = 0 Then .Owner = -i Else .Owner = inside(1)
-                    If .Pos > 0 Then                                  ' not for the cells a function picked
-                        If wasBox(depth) Then .Sign = SignText(ends(depth) + 1, .Pos)
-                        ends(depth) = .Fin: wasBox(depth) = False
-                    End If
-                Case LINE_END
-                    ends(depth - 1) = EX_F(inside(depth)).Finish: wasBox(depth - 1) = True
-                    depth = depth - 1
-            End Select
-        End With
+        Select Case lines(i).Kind
+            Case LINE_FUNCTION
+                k = lines(i).Func
+                NextPart lines, i, depth, EX_F(k).Start, last, fin, arg, inside
+                fin(depth) = EX_F(k).Finish
+                depth = depth + 1
+                inside(depth) = k: last(depth) = 0
+            Case LINE_LINK
+                If lines(i).Whole Then
+                    EndArgument lines, depth, last, fin, arg, inside
+                ElseIf lines(i).Pos > 0 Then                          ' not for the cells a function picked
+                    NextPart lines, i, depth, lines(i).Pos, last, fin, arg, inside
+                    fin(depth) = lines(i).Fin: last(depth) = i
+                End If
+            Case LINE_END
+                EndArgument lines, depth, last, fin, arg, inside
+                depth = depth - 1
+                last(depth) = i
+        End Select
+    Next i
+    EndArgument lines, 0, last, fin, arg, inside
+    Exit Sub
+GiveUp:
+    For i = 1 To n
+        lines(i).Sign = "": lines(i).After = ""
     Next i
 End Sub
 
-' What stands between two parts of the formula: a sign, or signs with typed numbers. Empty between two arguments.
-Private Function SignText(ByVal from As Long, ByVal upTo As Long) As String
-    Dim i As Long, j As Long, c As String, out As String, bare As String, sign1 As String, sign2 As String
-    Dim signs As Long, typed As Boolean, other As Boolean
+' A part starts on line i at this position. It follows the last part of the same argument, or is the first of its own.
+Private Sub NextPart(ByRef lines() As TLine, ByVal i As Long, ByVal d As Long, ByVal start As Long, _
+                     ByRef last() As Long, ByRef fin() As Long, ByRef arg() As Long, ByRef inside() As Long)
+    Dim a As Long, b As Long
+    If last(d) > 0 And arg(d) = lines(i).Arg Then
+        Between lines, last(d), i, fin(d) + 1, start - 1
+    Else
+        EndArgument lines, d, last, fin, arg, inside
+        EX_ArgSpan inside(d), lines(i).Arg, a, b
+        Between lines, 0, i, a, start - 1
+    End If
+    arg(d) = lines(i).Arg
+End Sub
+
+' What comes after the last part of an argument.
+Private Sub EndArgument(ByRef lines() As TLine, ByVal d As Long, _
+                        ByRef last() As Long, ByRef fin() As Long, ByRef arg() As Long, ByRef inside() As Long)
+    Dim a As Long, b As Long
+    If last(d) > 0 Then
+        EX_ArgSpan inside(d), arg(d), a, b
+        Between lines, last(d), 0, fin(d) + 1, b
+    End If
+    last(d) = 0
+End Sub
+
+' The text from a to b stands between the part that ends on line p and the part on line q. Either can be 0.
+' Brackets around a cell go on the cell's own row. The rest goes between the lines.
+Private Sub Between(ByRef lines() As TLine, ByVal p As Long, ByVal q As Long, ByVal a As Long, ByVal b As Long)
+    Dim c As String, n As Long, s As String
+    If p > 0 Then
+        If lines(p).Kind = LINE_LINK Then
+            Do While a <= b
+                c = Mid$(mText, a, 1)
+                If c = ")" Then n = n + 1 Else If InStr(" " & vbCr & vbLf, c) = 0 Then Exit Do
+                a = a + 1
+            Loop
+            If n > 0 Then
+                If Len(lines(p).Blue) = 0 Then lines(p).Blue = "1," & Len(lines(p).Place) & ";"
+                lines(p).Place = lines(p).Place & String$(n, ")")
+            End If
+        End If
+    End If
+    n = 0
+    If q > 0 Then
+        If lines(q).Kind = LINE_LINK Then
+            Do While b >= a
+                c = Mid$(mText, b, 1)
+                If c = "(" Then n = n + 1 Else If InStr(" " & vbCr & vbLf, c) = 0 Then Exit Do
+                b = b - 1
+            Loop
+            If n > 0 Then
+                lines(q).Blue = (n + 1) & "," & Len(lines(q).Place) & ";"
+                lines(q).Place = String$(n, "(") & lines(q).Place
+            End If
+        End If
+    End If
+    If b < a Then Exit Sub
+    s = SM_Show(mText, a, b + 1, p > 0)
+    If Len(s) > LONGEST_SIGN Then s = Left$(s, LONGEST_SIGN - 14) & " " & ChrW(8230) & " " & Right$(s, 11)
+    If q > 0 Then lines(q).Sign = s Else If p > 0 Then lines(p).After = s
+End Sub
+
+' A piece of the formula as the list shows it: a space around each sign, real minus and times signs, cells without $.
+' cells: "start,length;..." of a link in it, which is written as label. blue gets where that is in the answer.
+Public Function SM_Show(ByRef f As String, ByVal from As Long, ByVal upTo As Long, ByVal afterValue As Boolean, _
+                        Optional ByVal cells As String, Optional ByVal label As String, Optional ByRef blue As String) As String
+    Dim i As Long, j As Long, c As String, out As String, w As String, glue As Boolean, n As Long
+    glue = True
     i = from
     Do While i < upTo
-        c = Mid$(mText, i, 1)
+        c = Mid$(f, i, 1)
         j = i + 1
-        Select Case c
-            Case " ", vbCr, vbLf, "@"
-            Case ",", ";", ":", "{": Exit Function
-            Case "(": out = out & "( "
-            Case ")": out = RTrim$(out) & ") "
-            Case "+", "-", "*", "/", "^", "%", "&", "=", "<", ">"
-                If (c = "<" Or c = ">") And j < upTo And InStr("=>", Mid$(mText, j, 1)) > 0 Then c = c & Mid$(mText, j, 1): j = j + 1
-                signs = signs + 1
-                sign2 = SM_Sign(c)
-                If signs = 1 Then sign1 = sign2
-                out = out & sign2 & " ": bare = bare & sign2 & " "
-            Case "#"
-                j = SkipError(mText, i): other = True
-            Case """"
-                j = SkipQuoted(mText, i, """"): typed = True
-                out = out & Mid$(mText, i, j - i) & " "
-            Case Else
-                If c Like "[0-9.]" Then
-                    j = EndOfNumber(i): typed = True
-                    out = out & Mid$(mText, i, j - i) & " "
-                Else                                                  ' something that is not in the list by itself
-                    other = True
-                    If IsWordChar(c) Then j = SkipWord(mText, i) Else j = SkipAny(mText, i)
-                    Do While j < upTo And InStr("([!:#$", Mid$(mText, j, 1)) > 0
-                        If InStr("([", Mid$(mText, j, 1)) > 0 Then j = SkipAny(mText, j) Else j = SkipWord(mText, j + 1)
-                    Loop
-                End If
-        End Select
+        w = "": n = 0
+        If Len(cells) > 0 Then n = LengthAt(cells, i)
+        If n > 0 Then                                                 ' the link of this row
+            j = i + n
+            blue = blue & (Len(out) + IIf(glue, 1, 2)) & "," & Len(label) & ";"
+            w = label
+        Else
+            Select Case c
+                Case " ", vbCr, vbLf, "@"
+                Case """": j = SkipQuoted(f, i, """"): w = Mid$(f, i, j - i)
+                Case "'": j = SkipQuoted(f, i, "'"): w = Mid$(f, i, j - i)
+                Case "{": j = SkipArray(f, i): w = Mid$(f, i, j - i)
+                Case "[": j = SkipBrackets(f, i): w = Mid$(f, i, j - i)
+                Case "#"
+                    If i > from And IsWordChar(Mid$(f, i - 1, 1)) Then
+                        out = out & "#"                               ' the whole of a list that spills: A1#
+                    Else
+                        j = SkipError(f, i): w = Mid$(f, i, j - i)
+                    End If
+                Case "("
+                    out = out & IIf(glue, "", " ") & "(": glue = True: afterValue = False
+                Case ")", "%"
+                    out = out & c: glue = False: afterValue = True
+                Case ",", ";", ":", "!"
+                    out = out & c: glue = True: afterValue = (c = ":" Or c = "!") And afterValue
+                Case "+", "-", "*", "/", "^", "&", "=", "<", ">"
+                    If (c = "<" Or c = ">") And j < upTo Then If InStr("=>", Mid$(f, j, 1)) > 0 Then c = c & Mid$(f, j, 1): j = j + 1
+                    If afterValue Or (c <> "-" And c <> "+") Then     ' between two values
+                        out = out & IIf(Len(out) > 0, " ", "") & SM_Sign(c): glue = False
+                    Else                                              ' in front of one
+                        out = out & IIf(glue, "", " ") & SM_Sign(c): glue = True
+                    End If
+                    afterValue = False
+                Case Else
+                    If c Like "[0-9.]" Then
+                        j = EndOfNumber(f, i)
+                    ElseIf IsWordChar(c) Then
+                        j = SkipWord(f, i)
+                    End If
+                    If j > upTo Then j = upTo
+                    w = Replace(Mid$(f, i, j - i), "$", "")
+                    If Mid$(f, j, 1) = "(" And j < upTo And IsWordChar(c) And Not c Like "[0-9.]" Then
+                        out = out & IIf(glue, "", " ") & w & "(": glue = True: afterValue = False
+                        w = "": j = j + 1
+                    End If
+            End Select
+        End If
+        If Len(w) > 0 Then
+            out = out & IIf(glue, "", " ") & w
+            glue = False: afterValue = True
+        End If
         i = j
     Loop
-    If signs = 0 Then Exit Function
-    If Not typed Then out = bare
-    out = Replace(Replace(Trim$(out), "( ", "("), " %", "%")
-    Do While Left$(out, 1) = ")"                                      ' brackets that belong to the parts themselves
-        out = LTrim$(Mid$(out, 2))
-    Loop
-    Do While Right$(out, 1) = "("
-        out = RTrim$(Left$(out, Len(out) - 1))
-    Loop
-    If other Or Len(out) > LONGEST_SIGN Then out = sign1 & " " & ChrW(8230) & " " & sign2
-    SignText = out
+    SM_Show = out
 End Function
 
-Private Function EndOfNumber(ByVal i As Long) As Long
-    EndOfNumber = SkipWord(mText, i)
-    If UCase$(Mid$(mText, EndOfNumber - 1, 1)) = "E" And InStr("+-", Mid$(mText, EndOfNumber, 1)) > 0 Then
-        If Mid$(mText, EndOfNumber + 1, 1) Like "[0-9]" Then EndOfNumber = SkipWord(mText, EndOfNumber + 1)      ' 1E+5
+' How long the link is that starts at this position, 0 for none.
+Private Function LengthAt(ByVal cells As String, ByVal i As Long) As Long
+    Dim p As Long
+    p = InStr(";" & cells, ";" & i & ",")
+    If p > 0 Then LengthAt = Val(Mid$(cells, p + Len(CStr(i)) + 1))
+End Function
+
+' What a typed number, text, TRUE or FALSE gives. Empty for anything that has to be worked out.
+Public Function SM_Literal(ByVal t As String) As String
+    Dim x As String, s As String
+    x = UCase$(t)
+    If x = "TRUE" Or x = "FALSE" Then SM_Literal = x: Exit Function
+    If Left$(t, 1) = """" Then
+        If SkipQuoted(t, 1, """") = Len(t) + 1 And Right$(t, 1) = """" And Len(t) > 1 Then
+            s = Trim$(OneLine(Replace(Mid$(t, 2, Len(t) - 2), """""", """")))
+            SM_Literal = IIf(Len(s) > 0, s, t)
+        End If
+        Exit Function
+    End If
+    If Left$(t, 1) = "#" Then
+        If SkipError(t, 1) = Len(t) + 1 Then SM_Literal = x
+        Exit Function
+    End If
+    x = t
+    If Left$(x, 1) = "-" Or Left$(x, 1) = "+" Then x = Mid$(x, 2)
+    If Right$(x, 1) = "%" Then s = "%": x = Left$(x, Len(x) - 1)
+    If Len(x) = 0 Or x Like "*[!0-9.]*" Or x Like "*.*.*" Or Not x Like "*[0-9]*" Then Exit Function
+    If Len(s) > 0 Then SM_Literal = t: Exit Function                  ' 25% stays as it is typed
+    SM_Literal = Plain(Val(x) * IIf(Left$(t, 1) = "-", -1, 1))
+End Function
+
+' For the tests: plain letters only. x for times, : for divide.
+Public Function SM_Ascii(ByVal s As String) As String
+    s = Replace(Replace(Replace(s, ChrW(8722), "-"), ChrW(215), "x"), ChrW(247), ":")
+    SM_Ascii = Replace(s, ChrW(8230), "...")
+End Function
+
+Private Function EndOfNumber(ByRef f As String, ByVal i As Long) As Long
+    EndOfNumber = SkipWord(f, i)
+    If UCase$(Mid$(f, EndOfNumber - 1, 1)) = "E" And InStr("+-", Mid$(f, EndOfNumber, 1)) > 0 Then
+        If Mid$(f, EndOfNumber + 1, 1) Like "[0-9]" Then EndOfNumber = SkipWord(f, EndOfNumber + 1)      ' 1E+5
     End If
 End Function
 
@@ -249,7 +498,7 @@ Private Function BuildSum(ByVal cell As Range, ByRef lines() As TLine, ByVal n A
                     v = mVal(k): j = EX_F(k).Finish + 1
                     AddValue mShow(k), k, glue
                 ElseIf c Like "[0-9.]" Then
-                    j = EndOfNumber(i)
+                    j = EndOfNumber(mText, i)
                     v = Val(Mid$(mText, i, j - i))
                     AddValue Mid$(mText, i, j - i), 0, glue
                 Else
@@ -397,6 +646,8 @@ Private Function WorkOut(ByVal k As Long, ByVal cell As Range) As Boolean
         If v >= 1 And v < 2958466 Then mShow(k) = Format$(v, "Short Date")
     ElseIf IsNumber(v) And InStr("|IRR|XIRR|MIRR|RATE|EFFECT|NOMINAL|", "|" & EX_F(k).Name & "|") > 0 Then
         mShow(k) = Format$(v, "0.00%")
+    ElseIf IsNumber(v) And EX_F(k).Name = "YEAR" Then
+        mShow(k) = Format$(v, "0")                                    ' 2026, not 2,026
     End If
     mGot(k) = True
     WorkOut = True
@@ -525,12 +776,12 @@ Public Function SM_Test(ByRef lines() As TLine, ByVal n As Long) As String
     For i = 1 To n
         If Len(lines(i).Sign) > 0 Then s = s & "[" & lines(i).Sign & "] "
         If lines(i).Kind = LINE_FUNCTION Then s = s & lines(i).Name & " " & IIf(Len(lines(i).Total) > 0, lines(i).Total, "?") & IIf(lines(i).IsBad, "!", "") & " "
+        If Len(lines(i).After) > 0 Then s = s & "[" & lines(i).After & "] "
     Next i
     s = s & "||"
     For i = 1 To mN
         s = s & IIf(SM_Piece(i).Gap Or i = 1, " ", "") & SM_Piece(i).Text
     Next i
     If mN > 0 Then s = s & " " & mResult
-    s = Replace(Replace(Replace(s, ChrW(8722), "-"), ChrW(215), "x"), ChrW(247), ":")
-    SM_Test = Replace(s, ChrW(8230), "...")
+    SM_Test = SM_Ascii(s)
 End Function

@@ -49,12 +49,28 @@ try {
   Check 'sizes that do not match' (T '=SUMIFS(D!C2:C9,D!A2:A8,A1)') 'SUMIFS.sum_range=D!C2:C9 | SUMIFS.criteria_range1=D!A2:A8 | SUMIFS.criteria1=A1'
   # the list as it is shown: a box for each function
   function Lines($f){ $h.Formula2=$f; [string](FJ 'FJ_Test_Lines' $h) }
-  Check 'boxes' (Lines '=ROUND(A2*2,1)+A4') 'ROUND { number: A2 = 25 } | A4 = 2'
-  Check 'box in a box, output, rows added' (Lines '=SUMIF(D!A2:A9,XLOOKUP(20,D!C2:C9,D!A2:A9),D!C2:C9)') 'SUMIF { range: D!A2:A9 = 8 cells | XLOOKUP (gives SUMIF its criteria) { lookup_array: D!C2:C9 = 8 cells | return_array: D!A2:A9 = 8 cells | Output: D!A3 = West } | sum_range: D!C2:C9 = 8 cells | Rows added: D!C3, C8 = 2 of 8 }'
-  Check 'branch that was not used' (Lines '=IF(A2>30,VLOOKUP(A1,D!A2:C9,3,0),A4)') 'IF (test is FALSE) { logical_test: A2 = 25 | -VLOOKUP (not used) { -lookup_value: A1 = East | -table_array: D!A2:C9 = 24 cells } | value_if_false: A4 = 2 }'
-  Check 'no match, functions without links left out' (Lines '=SUMIF(D!A2:A9,"South",D!C2:C9)+TODAY()') 'SUMIF (no cells match) { range: D!A2:A9 = 8 cells | sum_range: D!C2:C9 = 8 cells }'
-  Check 'function with only an output' (Lines '=INDIRECT("A2")') 'INDIRECT { Output: A2 = 25 }'
+  Check 'boxes' (Lines '=ROUND(A2*2,1)+A4') 'ROUND { number: A2 x 2 = 50 | num_digits: 1 = 1 } | A4 = 2'
+  Check 'box in a box, output, rows added' (Lines '=SUMIF(D!A2:A9,XLOOKUP(20,D!C2:C9,D!A2:A9),D!C2:C9)') 'SUMIF { range: D!A2:A9 = 8 cells | XLOOKUP (gives SUMIF its criteria) { lookup_value: 20 = 20 | lookup_array: D!C2:C9 = 8 cells | return_array: D!A2:A9 = 8 cells | Output: D!A3 = West } | sum_range: D!C2:C9 = 8 cells | Rows added: D!C3, C8 = 2 of 8 }'
+  Check 'branch that was not used' (Lines '=IF(A2>30,VLOOKUP(A1,D!A2:C9,3,0),A4)') 'IF (test is FALSE) { logical_test: A2 > 30 = FALSE | -VLOOKUP (not used) { -lookup_value: A1 = East | -table_array: D!A2:C9 = 24 cells | -col_index_num: 3 = 3 | -range_lookup: 0 = 0 } | value_if_false: A4 = 2 }'
+  Check 'no match, a typed argument has a row, functions without links have no box' (Lines '=SUMIF(D!A2:A9,"South",D!C2:C9)+TODAY()') 'SUMIF (no cells match) { range: D!A2:A9 = 8 cells | criteria: "South" = South | sum_range: D!C2:C9 = 8 cells }'
+  Check 'function with a typed argument and an output' (Lines '=INDIRECT("A2")') 'INDIRECT { ref_text: "A2" = A2 | Output: A2 = 25 }'
   Check 'names we do not know' (Lines '=ERF(A2)') 'ERF { argument 1: A2 = 25 }'
+  # every part of the formula has a row: typed arguments, and a cell with what is typed next to it
+  foreach($x in @('C1','46387'),@('C2','46204'),@('C3','46568'),@('C4','365')){ $a.Range($x[0]).Formula2=$x[1] }; $a.Range('C1:C3').NumberFormat='yyyy-mm-dd'
+  Check 'typed arguments, and a cell with a typed part' (Lines '=IF($C4="","",C4-MAX(0,MIN(C3,$C$1+1)-MIN(C2,$C$1+1)))') 'IF (test is FALSE) { logical_test: C4 = "" = FALSE | -value_if_true: "" = not used | value_if_false: C4 = 365 | MAX (gives IF its value_if_false) { number1: 0 = 0 | MIN (gives MAX its number2) { number1: C3 = 2027-06-30 | number2: C1 + 1 = 2027-01-01 } | MIN (gives MAX its number2) { number1: C2 = 2026-07-01 | number2: C1 + 1 = 2027-01-01 } } }'
+  Check 'the whole argument lights up' (FJ 'FJ_Test_Parts' $h) '$C4="" | C4 | C3 | $C$1+1 | C2 | $C$1+1'
+  Check 'the links are the same as before' ((FJ 'FJ_Test_List' $h) -replace ' +',' ') 'C4 = 365 | C4 = 365 | C3 = 2027-06-30 | C1 = 2026-12-31 | C2 = 2026-07-01 | C1 = 2026-12-31'
+  Check 'typed parts that Excel works out' (Lines '=MAX(A2,1+2,ABS(-7),25%,TRUE)') 'MAX { number1: A2 = 25 | number2: 1 + 2 = 3 | number3: ABS(-7) = 7 | number4: 25% = 25% | number5: TRUE = TRUE }'
+  Check 'a date that is typed as a function' ((Lines '=MAX(A2,DATE(2026,12,31))') -replace 'number2: DATE\(2026,12,31\) = .*2026.* }','number2: a date }') 'MAX { number1: A2 = 25 | number2: a date }'
+  Check 'two cells in one argument keep their own rows' (Lines '=ROUND(A2*A4,0)') 'ROUND { number: A2 = 25 | number: A4 = 2 | num_digits: 0 = 0 }'
+  Check 'same cell twice in one argument' (Lines '=ROUND(A2*$A$2+1,0)') 'ROUND { number: A2 x A2 + 1 = 626 | num_digits: 0 = 0 }'
+  Check 'an empty argument has no row' (Lines '=IF(A2>30,,A4)') 'IF (test is FALSE) { logical_test: A2 > 30 = FALSE | value_if_false: A4 = 2 }'
+  Check 'an error that is caught' (Lines '=IFERROR(1/A20,"none")') 'IFERROR (value gives an error) { value: 1 : A20 = #DIV/0! | value_if_error: "none" = none }'
+  Check 'an error that is not caught is left to the cell' (Lines '=MAX(A2,1/0)') 'MAX { number1: A2 = 25 | number2: 1 : 0 = #DIV/0! }'
+  Check 'brackets stay with their cell' (Lines '=(A2+A4)*2') '(A2 = 25 | A4) = 2'
+  Check 'a range is not worked out with what is typed' (Lines '=SUM(D!C2:C9*2,1)') 'SUM { number1: D!C2:C9 = 8 cells | number2: 1 = 1 }'
+  Check 'a list has no result' (Lines '=SUM(A2,{1,2,3})') 'SUM { number1: A2 = 25 | number2: {1,2,3} =  }'
+  Check 'a name made by LET is not worked out' (Lines '=LET(x,5,MAX(A2,x+1))') 'LET { name1: x =  | name_value1: 5 = 5 | MAX (gives LET its calculation) { number1: A2 = 25 | number2: x + 1 =  } }'
   $h.Formula2='=SUMIF(D!A2:A9,A1,D!C2:C9)'; Check 'jump to the rows added' (FJ 'FJ_Test_Go' $h 4) "[$($b.Name)]D!C2,C4,C6:C7"
   [void](FJ 'FJ_Back'); Check 'and back' (FJ 'FJ_Test_Where') "[$($b.Name)]M!H1"
   # against Excel's own answer

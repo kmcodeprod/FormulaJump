@@ -29,10 +29,10 @@ try {
   Open-List 'D22'; Key 51; Check 'three separate rows' (FJ 'FJ_Test_Where') "[$($b.Name)]Sales!E6,E9,E13"; [void](Wait { (Ret).Count -eq 1 }); Check 'Return is under the last row used' (Under (Ret)[0] $s.Range('E13')) $true; [N]::Screen($top,"$files\r4.png",620); Click-Return; [void](Wait { (Picker).Count -eq 1 }); Key 27
   # An unrelated cell after a jump that wasn't returned from: no Back, and Return leads to the new cell
   Open-List 'D24'; Key 49; Check 'went to Sales' (FJ 'FJ_Test_Where') "[$($b.Name)]Sales!E5:E16"; $a.Activate()
-  Open-List 'D27'; Check 'unrelated cell has no Back line' (Near (Height (Picker)[0]) (High 2 0 0 1)) $true
+  Open-List 'D27'; Check 'unrelated cell has no Back line' (Near (Height (Picker)[0]) (High 2 0 1 1)) $true
   Key 50; Check 'went to D6' (FJ 'FJ_Test_Where') "${at}D6"
   # A chain: D27 > D6 > D7, and back step by step
-  Open-List 'D6'; Check 'Back line after a real jump' (Near (Height (Picker)[0]) (High 3 0 0 1)) $true; [N]::Screen($top,"$files\r3.png",620)
+  Open-List 'D6'; Check 'Back line after a real jump' (Near (Height (Picker)[0]) (High 3 0 1 1)) $true; [N]::Screen($top,"$files\r3.png",620)
   Key 50; Check 'went to D7' (FJ 'FJ_Test_Where') "${at}D7"; [void](Wait { (Ret).Count -eq 1 }); Click-Return
   Check 'back on D6 with its list' (Wait { (Picker).Count -eq 1 }) $true; Key 66; Check 'Back opens the list of D27' (Wait { (Picker).Count -eq 1 }) $true; Key 27; Check 'back on D27' (FJ 'FJ_Test_Where') "${at}D27"
   # One link only: straight there and straight back

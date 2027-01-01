@@ -135,10 +135,11 @@ try {
   # what the list shows, taken from the add-in once its links are checked against the expected ones
   Open-AddIn; $b.Activate(); $T.Activate(); $xl.CalculateFull()
   function Outline($cell){ $s=[string](FJ 'FJ_Test_Lines' $cell); if(-not $s){ return '(no list)' }
-    $at=@([regex]::Matches($s,'(?<=: |\| |\{ |^)[^|{}]*?(?= = )') | ForEach-Object { ($_.Value -split ': ')[-1].TrimStart('-') } | Select-Object -Unique); if($at.Count -eq 1){ return "(no list, goes straight to $($at[0]))" }
+    $at=@(([string](FJ 'FJ_Test_Marks' $cell)) -split ' \| ' | ForEach-Object { $_ -replace ' \w+$','' } | Select-Object -Unique); if($at.Count -eq 1){ return "(no list, goes straight to $($at[0]))" }
     $o=New-Object Collections.ArrayList; $d=0
     foreach($p in [regex]::Split($s,'(?<= )(?=\{ )|(?<=\{ )| \| | (?=\})|(?<=\}) ')){ $q=$p.Trim(); if($q -eq '{'){ $d++ } elseif($q -eq '}'){ $d-- } elseif($q){ $grey=$q[0] -eq '-'; $q=$q.TrimStart('-')
       if($q -match '^(.*) = (.*)$'){ $q=$Matches[1]; $v=$Matches[2]; if($v -eq 'not used'){ $q+=', not used' } elseif($v -match ' of '){ $q+=" ($v)" } } elseif($q -match '^(\S+) \(gives .*\)$'){ $q=$Matches[1] }
+      $q=($q -replace ' =$','').Replace(' x ',' '+[char]215+' ').Replace(' : ',' '+[char]247+' ')
       [void]$o.Add(('    '*$d)+$q) } }
     $x=(([string](FJ 'FJ_Test_Sum' $cell)) -split '\|\|')[-1].Trim(); if($x){ [void]$o.Add('Sum: '+$x.Replace(' x ',' '+[char]215+' ').Replace(' : ',' '+[char]247+' ')) }
     $o -join "`n" }

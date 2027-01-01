@@ -30,7 +30,8 @@ Private Type TLink
     IsBroken As Boolean    ' what it linked to was deleted
     IsOutput As Boolean    ' not in the formula itself: a cell the function picked or used
     IsMany As Boolean      ' the same cell on several sheets
-    Pos As String          ' where it appears in the formula: "start,length;start,length"
+    IsPlain As Boolean     ' one cell, listed by its address
+    Pos As String         ' where it appears in the formula: "start,length;start,length"
     Place As String        ' the label in two parts, for the list
     Shown As String
     LineNo As Long         ' where it is in the list
@@ -41,7 +42,9 @@ Private mCount As Long
 Private mLines() As TLine          ' the same links as shown: grouped by function
 Private mLineCount As Long
 Private mFormula As String
-Private mHistory As Collection     ' each item: from book, sheet, address, to book, sheet, address
+Private mNextArg() As Long         ' while the list is built: the first argument of each function that has no row yet
+Private mParts As Object           ' and how many links and boxes each argument has
+Private mHistory As Collection    ' each item: from book, sheet, address, to book, sheet, address
 Private mEvents As clsAppEvents
 Private mReturnShown As Boolean
 Private mBusy As Boolean
@@ -538,20 +541,22 @@ End Sub
 
 ' Goes through the formula from left to right and builds the list: the links of each function inside its own box,
 ' then the cell it picked or the cells it used. The same link twice in one argument is one line.
+' An argument without links, such as 0 or "East", gets a row too, so every part of the formula is in the list.
 Private Sub CollectLinks(ByVal cell As Range)
     Dim tok As Variant, seen As Object, known As Object, lk As TLink, outs() As TLink, blank As TLink
-    Dim found As Boolean, t As Single, k As Long, j As Long, key As String
+    Dim found As Boolean, t As Single, k As Long, j As Long, key As String, i As Long
     Dim boxes() As Long, depth As Long, nextF As Long
     mCount = 0: mLineCount = 0
     ReDim mLinks(1 To 16): ReDim mLines(1 To 32)
     Set seen = CreateObject("Scripting.Dictionary")
     seen.CompareMode = vbTextCompare
     Set known = CreateObject("Scripting.Dictionary")      ' the same text is worked out only once
+    Set mParts = CreateObject("Scripting.Dictionary")
     mFormula = FormulaText(cell)
     BT_Read cell, mFormula
     EX_Read mFormula
     EX_Explain cell
-    ReDim outs(0 To EX_Count()): ReDim boxes(0 To EX_Count()): nextF = 1
+    ReDim outs(0 To EX_Count()): ReDim boxes(0 To EX_Count()): ReDim mNextArg(0 To EX_Count()): nextF = 1
     t = Timer
     For Each tok In ExtractRefs(mFormula)
         If tok(3) Then                                    ' a function that may pick a cell
@@ -577,11 +582,15 @@ Private Sub CollectLinks(ByVal cell As Range)
                     End With
                 Else
                     OpenBoxes tok(1), boxes, depth, nextF, outs, cell
+                    If k > 0 Then TypedRows k, j - 1, depth: mNextArg(k) = j + 1
+                    mParts(k & "|" & j) = mParts(k & "|" & j) + 1
                     lk.Pos = tok(1) & "," & tok(2)
                     AddLink lk, depth, ArgLabel(k, j), EX_IsUsed(k, j), k
                     mLines(mLineCount).Pos = tok(1)
                     mLines(mLineCount).Fin = tok(1) + tok(2) - 1
                     mLines(mLineCount).Places = ";" & tok(1) & ";"
+                    mLines(mLineCount).Func = k
+                    mLines(mLineCount).Arg = j
                     seen.Add key, mCount
                     If Not known.Exists(tok(0)) Then known.Add tok(0), mCount
                 End If
@@ -589,9 +598,51 @@ Private Sub CollectLinks(ByVal cell As Range)
         End If
     Next tok
     CloseBoxes Len(mFormula) + 1, boxes, depth, outs, cell
+    For i = 1 To mLineCount                               ' a single cell that is the only link of its argument
+        If mLines(i).Kind = LINE_LINK And mLines(i).Pos > 0 And mLines(i).Func > 0 Then
+            If mParts(mLines(i).Func & "|" & mLines(i).Arg) = 1 Then mLines(i).One = mLinks(mLines(i).Link).IsPlain
+        End If
+    Next i
     SM_Read mFormula, cell, mLines, mLineCount
+    For i = 1 To mLineCount                               ' the row shows its whole argument, so that is what lights up
+        If mLines(i).Whole Then mLinks(mLines(i).Link).Pos = mLines(i).Pos & "," & (mLines(i).Fin - mLines(i).Pos + 1)
+    Next i
+    Erase mNextArg
+    Set mParts = Nothing
     EX_Forget
 End Sub
+
+' A row for each typed argument of a function, from the first one that has no row yet up to this one.
+' Every argument that was passed over has no links: those would have come first.
+Private Sub TypedRows(ByVal k As Long, ByVal upTo As Long, ByVal level As Long)
+    Dim j As Long, a As Long, b As Long, t As String
+    For j = mNextArg(k) To upTo
+        EX_ArgSpan k, j, a, b
+        If b >= a Then                                    ' an argument that was left empty has no row
+            NewLine LINE_PART, level, ArgLabel(k, j)
+            t = SM_Show(mFormula, a, b + 1, False)
+            If Len(t) > 44 Then t = Left$(t, 43) & ChrW(8230)
+            mLines(mLineCount).Place = t
+            mLines(mLineCount).Func = k
+            mLines(mLineCount).Arg = j
+            mLines(mLineCount).Pos = a
+            mLines(mLineCount).Fin = b
+            mLines(mLineCount).Used = EX_IsUsed(k, j)
+            mLines(mLineCount).Shown = SM_Literal(Mid$(mFormula, a, b - a + 1))
+            If Not mLines(mLineCount).Used Then If Not EX_F(k).Off Then mLines(mLineCount).Shown = "not used"
+        End If
+    Next j
+    If upTo >= mNextArg(k) Then mNextArg(k) = upTo + 1
+End Sub
+
+' For the number format of what is worked out with a link, and the places to write it in blue.
+Public Function FJ_LinkCell(ByVal i As Long) As Range
+    If i >= 1 And i <= mCount Then Set FJ_LinkCell = mLinks(i).Target
+End Function
+
+Public Function FJ_LinkPos(ByVal i As Long) As String
+    If i >= 1 And i <= mCount Then FJ_LinkPos = mLinks(i).Pos
+End Function
 
 Private Function ArgLabel(ByVal k As Long, ByVal j As Long) As String
     If k = 0 Then Exit Function
@@ -610,6 +661,7 @@ Private Sub AddLink(ByRef lk As TLink, ByVal level As Long, ByVal argName As Str
     mLines(mLineCount).IsOutput = lk.IsOutput
     mLines(mLineCount).Used = isUsed
     mLines(mLineCount).Mark = MarkOf(lk)
+    mLines(mLineCount).Link = mCount
     mLinks(mCount).LineNo = mLineCount
     If Not isUsed Then If Not EX_F(k).Off Then mLines(mLineCount).Shown = "not used"
 End Sub
@@ -660,15 +712,25 @@ End Sub
 
 ' Starts a box for every function around this position that has none yet, after ending the ones already passed.
 Private Sub OpenBoxes(ByVal pos As Long, ByRef boxes() As Long, ByRef depth As Long, ByRef nextF As Long, ByRef outs() As TLink, ByVal cell As Range)
+    Dim p As Long
     CloseBoxes pos, boxes, depth, outs, cell
     Do While nextF <= EX_Count()
         If EX_F(nextF).Start > pos Then Exit Do
         If EX_F(nextF).Finish >= pos Then
+            p = 0
+            If depth > 0 Then
+                p = boxes(depth)
+                TypedRows p, EX_F(nextF).ParentArg - 1, depth
+                mNextArg(p) = EX_F(nextF).ParentArg + 1
+            End If
+            mParts(p & "|" & EX_F(nextF).ParentArg) = mParts(p & "|" & EX_F(nextF).ParentArg) + 1
             depth = depth + 1
             boxes(depth) = nextF
+            mNextArg(nextF) = 1
             NewLine LINE_FUNCTION, depth, EX_F(nextF).Name
             mLines(mLineCount).Place = Remark(nextF)
             mLines(mLineCount).Func = nextF
+            mLines(mLineCount).Arg = EX_F(nextF).ParentArg
             mLines(mLineCount).Used = Not EX_F(nextF).Off
         End If
         nextF = nextF + 1
@@ -680,6 +742,7 @@ Private Sub CloseBoxes(ByVal pos As Long, ByRef boxes() As Long, ByRef depth As 
     Do While depth > 0
         k = boxes(depth)
         If EX_F(k).Finish >= pos Then Exit Do
+        TypedRows k, EX_F(k).Args, depth
         If Not outs(k).Target Is Nothing Then
             outs(k).Pos = EX_F(k).Start & "," & (EX_F(k).Finish - EX_F(k).Start + 1)
             AddLink outs(k), depth, "Output", True, k
@@ -693,6 +756,7 @@ Private Sub CloseBoxes(ByVal pos As Long, ByRef boxes() As Long, ByRef depth As 
             AddLink lk, depth, HitsName(k), True, k
         End If
         NewLine LINE_END, depth, ""
+        mLines(mLineCount).Used = Not EX_F(k).Off
         depth = depth - 1
     Loop
 End Sub
@@ -825,6 +889,7 @@ Private Function ResolveLink(ByVal tok As String, ByVal cell As Range, ByRef lk 
     ElseIf StrComp(plain, Replace(addr, "'", ""), vbTextCompare) = 0 _
         Or StrComp(Mid$(plain, InStrRev(plain, "!") + 1), rng.Address(False, False), vbTextCompare) = 0 Then
         lk.Label = addr & ValueText(rng)
+        lk.IsPlain = (rng.CountLarge = 1)
     Else
         lk.Label = Replace(Replace(tok, "[[#This Row],[", "[@"), "]]", "]") & "  >  " & addr & ValueText(rng)
     End If
@@ -1451,7 +1516,7 @@ Public Function FJ_Test_Lines(ByVal cell As Range) As String
             End If
         End With
     Next i
-    FJ_Test_Lines = s
+    FJ_Test_Lines = SM_Ascii(s)
 End Function
 
 ' The signs, the result of each function and the sum.
@@ -1465,7 +1530,7 @@ Public Function FJ_Test_Marks(ByVal cell As Range) As String
     Dim i As Long
     CollectLinks cell
     For i = 1 To mLineCount
-        If mLines(i).Kind = LINE_LINK Then FJ_Test_Marks = FJ_Test_Marks & IIf(Len(FJ_Test_Marks) > 0, " | ", "") & mLines(i).Place & " " & Choose(mLines(i).Mark + 1, "none", "formula", "typed", "error")
+        If mLines(i).Kind = LINE_LINK Then FJ_Test_Marks = FJ_Test_Marks & IIf(Len(FJ_Test_Marks) > 0, " | ", "") & mLinks(mLines(i).Link).Place & " " & Choose(mLines(i).Mark + 1, "none", "formula", "typed", "error")
     Next i
 End Function
 
